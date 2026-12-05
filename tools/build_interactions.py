@@ -459,6 +459,11 @@ def clean_product(name):
     s = re.sub(r"\s+", " ", s).strip(" .-/+")
     if len(s) < 3 or not re.search(r"[a-z]{2}", s):
         return None
+    # The cleaning above works without accents; give each word back its accents ("Kitadol Niños").
+    accented = {}
+    for w in re.findall(r"[^\W\d_]+", unicodedata.normalize("NFC", name).lower()):
+        accented.setdefault(norm(w), w)
+    s = re.sub(r"[a-z]+", lambda m: accented.get(m.group(0), m.group(0)), s)
     return " ".join(w.upper() if ("." in w and len(w) <= 6) else w.capitalize() for w in s.split())
 
 
@@ -774,6 +779,39 @@ def import_products(raw_dir, drugs, es, ddinter_names=frozenset()):
 
     # Attach: a product is listed on each of its ingredients (several = combination product).
     # Kept apart from the hand-written/official names so search can rank brands after them.
+    # Many registries write in capitals without accents ("PANADOL ACCION RAPIDA"). A word seen with its
+    # accents in other names ("Acción", "Rápida") gets them everywhere. Short words are left alone:
+    # esta/está, solo/sólo are both valid.
+    seen_accents = defaultdict(lambda: defaultdict(int))
+    for display, _, _ in products.values():
+        for w in re.findall(r"[^\W\d_]+", display.lower()):
+            if len(w) >= 5 and norm(w) != w:
+                seen_accents[norm(w)][w] += 1
+    accent_of = {}
+    for plain, forms in seen_accents.items():
+        best = max(forms, key=forms.get)
+        if forms[best] >= 2 and forms[best] * 4 >= 3 * sum(forms.values()):  # one clear spelling
+            accent_of[plain] = best
+    # Words that always carry an accent in drug names, including short ones the rule above skips.
+    for w in ("día días rápida rápido rápidas rápidos acción niños niñas niño niña bebé bebés migraña "
+              "pediátrico pediátrica pediátricas limón fórmula máxima máximo tópico tópica ótico oftálmico "
+              "oftálmica analgésico crónico ácido café maíz plátano jabón líquido sódico cápsulas solución "
+              "inyección suspensión infusión inhalación congestión menstruación síntomas sinusitis").split():
+        if norm(w) != w:
+            accent_of[norm(w)] = w
+
+    def accent_word(m):
+        word = m.group(0)
+        a = accent_of.get(word.lower())
+        if not a:
+            return word
+        return a.capitalize() if word[0].isupper() else a
+
+    def with_accents(display):
+        # Whole ASCII words only: a word already holding an accent is left as written.
+        return re.sub(r"(?<![^\W\d_])[A-Za-z]{3,}(?![^\W\d_])", accent_word, display)
+
+    products = {nb: (with_accents(display), ds, rank) for nb, (display, ds, rank) in products.items()}
     product_of = defaultdict(list)
     for nb, (display, ds, _) in sorted(products.items()):
         for d in ds:
