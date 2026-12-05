@@ -115,7 +115,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 ```bash
 ./gradlew :shared:jvmTest                     # pruebas del núcleo
-./gradlew :androidApp:installDebug            # al S23 / Tab S11 por USB o Wi‑Fi
+./gradlew :androidApp:installDebug            # al S24 / Tab S11 por USB o Wi‑Fi
 ./gradlew :wearApp:installDebug               # al Watch4 (depuración por Wi‑Fi activada)
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun # web en localhost
 ```
@@ -134,13 +134,13 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 | Android: Hoy, registro con avisos antes de confirmar, Historial, Botiquín, Ajustes, bienvenida, diseño para tableta | ✅ |
 | Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
 | Exportar PDF (botiquín, cumplimiento, tomas con notas, interacciones) | ✅ celular (PDF) y web (imprimir) |
-| Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S23 + Watch4 |
+| Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |
 | Wear OS: registrar desde recientes, avisos cortos, Hoy, tile y complicación con la próxima toma | ✅ |
 | Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |
 
 ## Próximos pasos
 
-1. **Probar en los equipos:** sincronización S23 ↔ Watch4, tile y complicación.
+1. **Probar en los equipos:** sincronización S24 ↔ Watch4, tile y complicación.
 2. **Nube:** Supabase gratis, con cifrado de extremo a extremo (clave secreta), sincronizando al abrir la app (también uniría la web con el teléfono).
 3. **Pantallas que faltan:** nota con S Pen y desbloqueo.
 4. **Diseño:** incluir la tipografía grotesca definitiva y unificar la interfaz de Android y la web en un módulo de Compose Multiplatform.
