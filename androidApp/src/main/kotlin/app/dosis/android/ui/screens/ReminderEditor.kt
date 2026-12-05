@@ -53,6 +53,7 @@ import app.dosis.android.ui.theme.Ink
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.Medicine
 import app.dosis.core.model.ReminderLevel
+import app.dosis.core.model.Settings
 import app.dosis.core.model.Schedule
 import app.dosis.core.model.Treatment
 import app.dosis.core.time.nowLocal
@@ -80,7 +81,13 @@ private fun LocalTime.label() = "%02d:%02d".format(hour, minute)
 /** Treatment and reminder editor. Saving with "Cuando lo necesite" keeps the medicine without alarms. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ReminderEditorSheet(medicine: Medicine, onSave: (Treatment?) -> Unit, onDismiss: () -> Unit) {
+fun ReminderEditorSheet(
+    medicine: Medicine,
+    onSave: (Treatment?) -> Unit,
+    onDismiss: () -> Unit,
+    /** Ajustes: starting values for a NEW reminder. */
+    defaults: Settings = Settings(),
+) {
     val today = nowLocal().date
     val t = medicine.treatment
     val s = t?.schedule
@@ -111,8 +118,12 @@ fun ReminderEditorSheet(medicine: Medicine, onSave: (Treatment?) -> Unit, onDism
     var firstDose by remember { mutableStateOf((s as? Schedule.EveryHours)?.firstDose ?: LocalTime(8, 0)) }
     var daysOn by remember { mutableIntStateOf((s as? Schedule.Cyclic)?.daysOn ?: 21) }
     var daysOff by remember { mutableIntStateOf((s as? Schedule.Cyclic)?.daysOff ?: 7) }
-    var strong by remember { mutableStateOf(t?.reminderLevel == ReminderLevel.STRONG) }
-    var followUp by remember { mutableStateOf(t?.followUpMinutes != null || t == null) }
+    var strong by remember {
+        mutableStateOf((t?.reminderLevel ?: defaults.defaultReminderLevel) == ReminderLevel.STRONG)
+    }
+    var followUp by remember {
+        mutableStateOf(if (t != null) t.followUpMinutes != null else defaults.defaultFollowUpMinutes != null)
+    }
     var hasEnd by remember { mutableStateOf(t?.endDate != null) }
     var durationDays by remember {
         mutableIntStateOf(t?.endDate?.let { (t.startDate.daysUntil(it) + 1).coerceAtLeast(1) } ?: 7)
@@ -282,7 +293,7 @@ private fun Stepper(label: String, onMinus: () -> Unit, onPlus: () -> Unit) {
 }
 
 @Composable
-private fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun ToggleRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, modifier = Modifier.weight(1f))
         Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Ink.Pink))

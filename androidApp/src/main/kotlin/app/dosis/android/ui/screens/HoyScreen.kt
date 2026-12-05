@@ -72,7 +72,8 @@ private fun QuickLog(journal: Journal, state: JournalState, onPick: (Medicine) -
     Column(modifier) {
         Text("dosis", style = MaterialTheme.typography.headlineMedium, color = Ink.Blue)
         Spacer(Modifier.height(16.dp))
-        Text("Hola, ¿cómo vas?", style = MaterialTheme.typography.headlineLarge)
+        val name = state.settings.name?.takeIf { it.isNotBlank() }
+        Text(if (name != null) "Hola, $name. ¿Cómo vas?" else "Hola, ¿cómo vas?", style = MaterialTheme.typography.headlineLarge)
         Text(now.longSpanishDate(), style = MaterialTheme.typography.bodySmall, color = Ink.Muted)
         ReminderSetupCard(state)
         Spacer(Modifier.height(24.dp))

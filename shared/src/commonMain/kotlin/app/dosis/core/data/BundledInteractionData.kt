@@ -35,6 +35,10 @@ class BundledInteractionDatabase internal constructor(
     /** dosis curated pairs (tools/curated_pairs.tsv); they already include the DDInter level. */
     private val curatedPairs: Map<Long, KnownInteraction>,
     private val ddinterLabel: String,
+    /** Pairs from FDA labels (openFDA) that DDInter lacks; only consulted when DDInter has nothing. */
+    private val fdaKeys: LongArray = LongArray(0),
+    private val fdaLevels: ByteArray = ByteArray(0),
+    private val fdaLabel: String = "Fichas técnicas FDA (openFDA)",
 ) : InteractionDatabase {
 
     override fun drugDrug(a: String, b: String): KnownInteraction? {
@@ -43,8 +47,8 @@ class BundledInteractionDatabase internal constructor(
         if (ia == ib) return null
         val key = pairKey(minOf(ia, ib), maxOf(ia, ib))
         curatedPairs[key]?.let { return it }
-        val pos = indexOfKey(key)
-        if (pos < 0) return null
+        val pos = indexOfKey(pairKeys, key)
+        if (pos < 0) return fdaPair(key)
         return when (pairLevels[pos].toInt()) {
             0 -> KnownInteraction(
                 Severity.MODERATE,
@@ -62,12 +66,30 @@ class BundledInteractionDatabase internal constructor(
         return substances[subKey(i, substance)]
     }
 
-    private fun indexOfKey(key: Long): Int {
+    private fun fdaPair(key: Long): KnownInteraction? {
+        val pos = indexOfKey(fdaKeys, key)
+        if (pos < 0) return null
+        return if (fdaLevels[pos] >= 3) {
+            KnownInteraction(
+                Severity.MAJOR,
+                "La ficha técnica de la FDA (EE. UU.) advierte contra esta combinación: la indica como contraindicada, a evitar o de riesgo grave.",
+                fdaLabel,
+            )
+        } else {
+            KnownInteraction(
+                Severity.MODERATE,
+                "La ficha técnica de la FDA (EE. UU.) menciona esta combinación entre sus interacciones.",
+                fdaLabel,
+            )
+        }
+    }
+
+    private fun indexOfKey(keys: LongArray, key: Long): Int {
         var lo = 0
-        var hi = pairKeys.size - 1
+        var hi = keys.size - 1
         while (lo <= hi) {
             val mid = (lo + hi) ushr 1
-            val v = pairKeys[mid]
+            val v = keys[mid]
             when {
                 v < key -> lo = mid + 1
                 v > key -> hi = mid - 1
@@ -107,6 +129,8 @@ object InteractionDataParser {
         var builtOn = ""
         val keys = ArrayList<Long>(1 shl 18)
         val levels = ArrayList<Byte>(1 shl 18)
+        val fdaKeys = ArrayList<Long>(1 shl 14)
+        val fdaLevels = ArrayList<Byte>(1 shl 14)
         val subRows = ArrayList<List<String>>()
         val pairRows = ArrayList<List<String>>()
         val bySubstanceName = Substance.entries.associateBy { it.name }
@@ -130,7 +154,10 @@ object InteractionDataParser {
                     )
                     p.getOrNull(4)?.split('|')?.filter { it.isNotBlank() }?.let { if (it.isNotEmpty()) guesses[key] = it }
                 }
-                'P' -> {
+                'P', 'F' -> {
+                    // P = DDInter pairs, F = FDA-label pairs DDInter lacks; same encoding.
+                    val toKeys = if (line[0] == 'P') keys else fdaKeys
+                    val toLevels = if (line[0] == 'P') levels else fdaLevels
                     val tab2 = line.indexOf('\t', 2)
                     val a = line.substring(2, tab2).toInt(36)
                     var prev = a
@@ -139,8 +166,8 @@ object InteractionDataParser {
                         val lv = level(line[i])
                         if (lv >= 0) {
                             prev += line.substring(start, i).toInt(36)
-                            keys += BundledInteractionDatabase.pairKey(a, prev)
-                            levels += lv.toByte()
+                            toKeys += BundledInteractionDatabase.pairKey(a, prev)
+                            toLevels += lv.toByte()
                             start = i + 1
                         }
                     }
@@ -168,16 +195,20 @@ object InteractionDataParser {
                 KnownInteraction(severity(p[3][0]), p[5], label)
         }
 
-        // The build script writes pairs already sorted; only sort if a hand-edited file is not.
-        var keyArr = keys.toLongArray()
-        var lvlArr = levels.toByteArray()
-        if ((1 until keyArr.size).any { keyArr[it - 1] >= keyArr[it] }) {
-            val order = keyArr.indices.sortedBy { keyArr[it] }
-            keyArr = LongArray(order.size) { keys[order[it]] }
-            lvlArr = ByteArray(order.size) { levels[order[it]] }
-        }
-
-        val db = BundledInteractionDatabase(index, keyArr, lvlArr, subs, curated, sources["ddinter"] ?: "DDInter")
+        val (keyArr, lvlArr) = sortedPairs(keys, levels)
+        val (fdaKeyArr, fdaLvlArr) = sortedPairs(fdaKeys, fdaLevels)
+        val db = BundledInteractionDatabase(
+            index, keyArr, lvlArr, subs, curated, sources["ddinter"] ?: "DDInter",
+            fdaKeyArr, fdaLvlArr, sources["openfda"] ?: "Fichas técnicas FDA (openFDA)",
+        )
         return InteractionData(db, DrugLexicon(entries, guesses), builtOn)
+    }
+
+    /** The build script writes pairs already sorted; only sort if a hand-edited file is not. */
+    private fun sortedPairs(keys: List<Long>, levels: List<Byte>): Pair<LongArray, ByteArray> {
+        val keyArr = keys.toLongArray()
+        if ((1 until keyArr.size).none { keyArr[it - 1] >= keyArr[it] }) return keyArr to levels.toByteArray()
+        val order = keyArr.indices.sortedBy { keyArr[it] }
+        return LongArray(order.size) { keys[order[it]] } to ByteArray(order.size) { levels[order[it]] }
     }
 }

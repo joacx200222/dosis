@@ -8,10 +8,12 @@ import app.dosis.core.model.Dose
 import app.dosis.core.model.DoseNote
 import app.dosis.core.model.DoseStatus
 import app.dosis.core.model.Medicine
+import app.dosis.core.model.Settings
 import app.dosis.core.schedule.ScheduleCalculator
 import app.dosis.core.schedule.ScheduledDose
 import app.dosis.core.search.MedicineSuggester
 import app.dosis.core.text.normalizeName
+import app.dosis.core.time.epochMillis
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,6 +24,7 @@ import kotlinx.datetime.LocalDateTime
 data class JournalState(
     val medicines: Map<String, Medicine> = emptyMap(),
     val doses: List<Dose> = emptyList(),
+    val settings: Settings = Settings(),
 ) {
     val cabinet: List<Medicine> get() = medicines.values.filter { it.inCabinet }.sortedBy { it.name }
     val oneOffs: List<Medicine> get() = medicines.values.filterNot { it.inCabinet }.sortedBy { it.name }
@@ -34,6 +37,27 @@ data class JournalState(
             .mapNotNull { medicines[it.medicineId] }
             .distinctBy { it.id }
             .take(limit)
+
+    /**
+     * Union of two copies of the journal (phone, watch, web). Nothing is ever lost: every dose and
+     * medicine from both sides is kept, and when both have the same id the newer updatedAt wins
+     * (ties keep this side). Merging is idempotent, so syncing the result back changes nothing.
+     */
+    fun mergedWith(other: JournalState): JournalState {
+        val meds = HashMap(medicines)
+        for ((id, m) in other.medicines) {
+            val mine = meds[id]
+            if (mine == null || m.updatedAt > mine.updatedAt) meds[id] = m
+        }
+        val doseById = LinkedHashMap<String, Dose>()
+        doses.forEach { doseById[it.id] = it }
+        for (d in other.doses) {
+            val mine = doseById[d.id]
+            if (mine == null || d.updatedAt > mine.updatedAt) doseById[d.id] = d
+        }
+        val mergedSettings = if (other.settings.updatedAt > settings.updatedAt) other.settings else settings
+        return JournalState(meds, doseById.values.sortedWith(compareBy({ it.at }, { it.id })), mergedSettings)
+    }
 }
 
 /**
@@ -43,6 +67,8 @@ data class JournalState(
 class Journal(
     private val engine: InteractionEngine,
     initial: JournalState = JournalState(),
+    /** Epoch millis, stamped on every change so merges keep the newest copy. */
+    private val clock: () -> Long = ::epochMillis,
     private val newId: () -> String,
 ) {
     private val _state = MutableStateFlow(initial)
@@ -136,7 +162,8 @@ class Journal(
             _state.value.medicines.values.firstOrNull { normalizeName(it.name) == normalizeName(medicine.name) }
                 ?: medicine.copy(id = newId())
         } else medicine
-        val dose = Dose(newId(), med.id, at, status, amount)
+        val now = clock()
+        val dose = Dose(newId(), med.id, at, status, amount, updatedAt = now)
         _state.update { s ->
             val existing = s.medicines[med.id] ?: med
             val updated = existing.copy(
@@ -144,6 +171,7 @@ class Journal(
                 stock = existing.stock?.let {
                     if (status == DoseStatus.TAKEN) it.copy(remaining = (it.remaining - 1).coerceAtLeast(0)) else it
                 },
+                updatedAt = now,
             )
             s.copy(medicines = s.medicines + (updated.id to updated), doses = s.doses + dose)
         }
@@ -151,16 +179,29 @@ class Journal(
     }
 
     fun addNote(doseId: String, note: DoseNote) = _state.update { s ->
-        s.copy(doses = s.doses.map { if (it.id == doseId) it.copy(note = note) else it })
+        val now = clock()
+        s.copy(doses = s.doses.map { if (it.id == doseId) it.copy(note = note, updatedAt = now) else it })
     }
 
     fun upsertMedicine(medicine: Medicine) = _state.update { s ->
-        s.copy(medicines = s.medicines + (medicine.id to medicine))
+        s.copy(medicines = s.medicines + (medicine.id to medicine.copy(updatedAt = clock())))
     }
 
     fun setInCabinet(medicineId: String, inCabinet: Boolean) = _state.update { s ->
         val m = s.medicines[medicineId] ?: return@update s
-        s.copy(medicines = s.medicines + (m.id to m.copy(inCabinet = inCabinet)))
+        s.copy(medicines = s.medicines + (m.id to m.copy(inCabinet = inCabinet, updatedAt = clock())))
+    }
+
+    fun updateSettings(change: (Settings) -> Settings) = _state.update { s ->
+        s.copy(settings = change(s.settings).copy(updatedAt = clock()))
+    }
+
+    /** Folds in a copy from another device (see [JournalState.mergedWith]). */
+    fun merge(remote: JournalState) = _state.update { it.mergedWith(remote) }
+
+    /** Replaces everything, e.g. loading the example journal on the web. */
+    fun reset(state: JournalState) {
+        _state.value = state
     }
 
     fun nextDose(now: LocalDateTime): ScheduledDose? =

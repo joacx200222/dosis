@@ -16,6 +16,7 @@ dependencyResolutionManagement {
 rootProject.name = "dosis"
 
 include(":shared")
+include(":sync")
 include(":androidApp")
 include(":wearApp")
 include(":webApp")

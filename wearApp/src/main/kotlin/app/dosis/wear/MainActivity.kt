@@ -1,6 +1,5 @@
 package app.dosis.wear
 
-import android.content.Context
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -38,10 +37,6 @@ import androidx.wear.compose.material3.Button
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.ScreenScaffold
 import androidx.wear.compose.material3.Text
-import app.dosis.core.data.InteractionDataParser
-import app.dosis.core.data.InteractionDataStore
-import app.dosis.core.demo.DemoData
-import app.dosis.core.interactions.InteractionEngine
 import app.dosis.core.interactions.InteractionReport
 import app.dosis.core.interactions.Severity
 import app.dosis.core.journal.Journal
@@ -52,26 +47,6 @@ import app.dosis.core.model.PillShape
 import app.dosis.core.time.hhmm
 import app.dosis.core.time.nowLocal
 import app.dosis.core.ui.DosisPalette
-import kotlin.concurrent.thread
-
-/** Local copy of the journal. The Wear Data Layer sync with the phone plugs in here. */
-object WearGraph {
-    /** Same bundled interaction file as the phone (assets/interactions.tsv), parsed off the main thread. */
-    val interactionData = InteractionDataStore()
-    val journal by lazy { DemoData.journal(InteractionEngine(interactionData)) }
-
-    @Volatile private var loading = false
-
-    fun loadInteractionData(context: Context) {
-        if (loading) return
-        loading = true
-        val app = context.applicationContext
-        thread(name = "dosis-interactions", isDaemon = true) {
-            val text = app.assets.open("interactions.tsv").bufferedReader().use { it.readText() }
-            interactionData.set(InteractionDataParser.parse(text))
-        }
-    }
-}
 
 private val WatchBg = Color(DosisPalette.WatchBackground)
 private val Pink = Color(DosisPalette.Pink)
@@ -81,7 +56,7 @@ private val Yellow = Color(DosisPalette.Yellow)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WearGraph.loadInteractionData(this)
+        WearGraph.loadInteractionData()
         setContent { WearApp(WearGraph.journal) }
     }
 }
@@ -116,6 +91,16 @@ private fun RegisterScreen(journal: Journal, onLog: (Medicine) -> Unit) {
     ScreenScaffold(scrollState = listState) {
         ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxSize().background(WatchBg)) {
             item { Text("Registrar toma", fontWeight = FontWeight.Bold, fontSize = 16.sp, color = Color.White) }
+            if (recent.isEmpty()) {
+                item {
+                    Text(
+                        "Agrega medicinas en el teléfono: aparecen aquí cuando el reloj se sincroniza.",
+                        color = Color.White,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
             recent.forEachIndexed { i, med ->
                 item {
                     Button(

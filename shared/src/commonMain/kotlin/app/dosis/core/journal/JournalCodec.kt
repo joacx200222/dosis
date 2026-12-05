@@ -2,6 +2,7 @@ package app.dosis.core.journal
 
 import app.dosis.core.model.Dose
 import app.dosis.core.model.Medicine
+import app.dosis.core.model.Settings
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlin.uuid.ExperimentalUuidApi
@@ -12,22 +13,36 @@ import kotlin.uuid.Uuid
  * encrypted and synced to Supabase later.
  */
 object JournalCodec {
-    private const val VERSION = 1
+    /** 2 added settings and updatedAt; version 1 files still load (missing fields take defaults). */
+    private const val VERSION = 2
 
     @Serializable
-    private data class Saved(val version: Int, val medicines: List<Medicine>, val doses: List<Dose>)
+    private data class Saved(
+        val version: Int,
+        val medicines: List<Medicine>,
+        val doses: List<Dose>,
+        val settings: Settings = Settings(),
+    )
 
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = false
     }
 
-    fun encode(state: JournalState): String =
-        json.encodeToString(Saved.serializer(), Saved(VERSION, state.medicines.values.toList(), state.doses))
+    /** Same state gives the same text (sorted), so phone and watch never ping-pong identical copies. */
+    fun encode(state: JournalState): String = json.encodeToString(
+        Saved.serializer(),
+        Saved(
+            VERSION,
+            state.medicines.values.sortedBy { it.id },
+            state.doses.sortedWith(compareBy({ it.at }, { it.id })),
+            state.settings,
+        ),
+    )
 
     fun decode(text: String): JournalState {
         val saved = json.decodeFromString(Saved.serializer(), text)
-        return JournalState(saved.medicines.associateBy { it.id }, saved.doses)
+        return JournalState(saved.medicines.associateBy { it.id }, saved.doses, saved.settings)
     }
 
     /** Random ids, so ids from the phone, watch and web never collide once they sync. */

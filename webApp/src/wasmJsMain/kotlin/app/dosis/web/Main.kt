@@ -1,3 +1,5 @@
+@file:OptIn(kotlin.js.ExperimentalWasmJsInterop::class)
+
 package app.dosis.web
 
 import androidx.compose.foundation.background
@@ -43,11 +45,11 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.dosis.core.data.InteractionDataParser
 import app.dosis.core.data.InteractionDataStore
-import app.dosis.core.demo.DemoData
 import app.dosis.core.interactions.InteractionEngine
 import app.dosis.core.interactions.InteractionReport
 import app.dosis.core.interactions.Severity
 import app.dosis.core.journal.Journal
+import app.dosis.core.journal.JournalCodec
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.DoseStatus
 import app.dosis.core.model.Medicine
@@ -57,8 +59,11 @@ import app.dosis.core.time.nowLocal
 import app.dosis.core.ui.DosisPalette
 import kotlinx.browser.document
 import kotlinx.browser.window
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.await
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import org.w3c.fetch.Response
 import kotlinx.datetime.DatePeriod
@@ -71,29 +76,44 @@ private val Pink = Color(DosisPalette.Pink)
 private val Muted = Color(DosisPalette.InkMuted)
 private val Subtle = Color(DosisPalette.PaperSubtle)
 
-@OptIn(ExperimentalComposeUiApi::class)
+@OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main() {
-    // Supabase sync (decrypting in the browser) replaces the demo journal later.
     val interactionData = InteractionDataStore()
-    val journal = DemoData.journal(InteractionEngine(interactionData))
+    val engine = InteractionEngine(interactionData)
+    val journal = Journal(engine) { JournalCodec.newId() }
+    val loaded = mutableStateOf(false)
     MainScope().launch {
-        // Bundled DDInter + TripSit + dosis tables, served next to index.html.
+        // Bundled DDInter + FDA + TripSit + dosis tables, served next to index.html.
         val response = window.fetch("interactions.tsv").await<Response>()
         val text = response.text().await<JsString>().toString()
         interactionData.set(InteractionDataParser.parse(text))
     }
+    MainScope().launch {
+        // The journal is saved in this browser (IndexedDB) after every change.
+        WebStorage.load()?.let { runCatching { JournalCodec.decode(it) }.getOrNull() }?.let { journal.reset(it) }
+        loaded.value = true
+        journal.state.drop(1).debounce(400).collect { WebStorage.save(JournalCodec.encode(it)) }
+    }
     ComposeViewport(document.body!!) {
         MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Pink, background = Color.White, surface = Color.White)) {
-            WebApp(journal)
+            if (!loaded.value) {
+                Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { Text("Cargando…", color = Muted) }
+            } else {
+                WebApp(journal, engine)
+            }
         }
     }
 }
 
-private enum class WebTab(val label: String) { HISTORIAL("Historial"), BOTIQUIN("Botiquín") }
+private enum class WebTab(val label: String) { HISTORIAL("Historial"), BOTIQUIN("Botiquín"), AJUSTES("Ajustes") }
 
 @Composable
-fun WebApp(journal: Journal) {
+fun WebApp(journal: Journal, engine: InteractionEngine) {
     val state by journal.state.collectAsState()
+    if (!state.settings.onboarded && state.medicines.isEmpty()) {
+        WelcomeWeb(journal, engine)
+        return
+    }
     var tab by remember { mutableStateOf(WebTab.HISTORIAL) }
     var registering by remember { mutableStateOf(false) }
 
@@ -121,6 +141,7 @@ fun WebApp(journal: Journal) {
             when (tab) {
                 WebTab.HISTORIAL -> Historial(state)
                 WebTab.BOTIQUIN -> Botiquin(journal, state)
+                WebTab.AJUSTES -> AjustesWeb(journal, engine, state)
             }
         }
     }
@@ -192,15 +213,21 @@ private fun MonthGrid(state: JournalState, selected: LocalDate, today: LocalDate
 
 @Composable
 private fun Botiquin(journal: Journal, state: JournalState) {
+    var styling by remember { mutableStateOf<Medicine?>(null) }
     Column(Modifier.widthIn(max = 900.dp)) {
         Text("Tu botiquín.", fontSize = 44.sp, fontWeight = FontWeight.Black)
+        Text("Toca una pastilla para cambiar su forma y color.", color = Muted)
         Spacer(Modifier.height(16.dp))
+        if (state.cabinet.isEmpty()) Text("Todavía no guardas medicinas. Registra una toma para empezar.", color = Muted)
         state.cabinet.forEach { m ->
             Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Dot(m)
-                Spacer(Modifier.width(16.dp))
+                Box(Modifier.width(56.dp).clickable { styling = m }, contentAlignment = Alignment.CenterStart) {
+                    WebPill(m.appearance, height = 26.dp)
+                }
+                Spacer(Modifier.width(8.dp))
                 Column {
                     Text(m.displayName, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                    app.dosis.core.schedule.ScheduleText.summary(m.treatment)?.let { Text(it, color = Muted, fontSize = 13.sp) }
                     m.stock?.let { Text("Quedan ${it.remaining}", color = Blue, fontSize = 13.sp) }
                 }
             }
@@ -214,6 +241,9 @@ private fun Botiquin(journal: Journal, state: JournalState) {
                 }
             }
         }
+    }
+    styling?.let { m ->
+        AppearanceDialog(m, onSave = { journal.upsertMedicine(m.copy(appearance = it)); styling = null }, onClose = { styling = null })
     }
 }
 
@@ -319,5 +349,5 @@ private fun Label(text: String) {
 
 @Composable
 private fun Dot(m: Medicine) {
-    Box(Modifier.size(24.dp).background(Color(DosisPalette.ink(m.appearance.primary)), CircleShape))
+    Box(Modifier.width(48.dp), contentAlignment = Alignment.Center) { WebPill(m.appearance, height = 20.dp) }
 }

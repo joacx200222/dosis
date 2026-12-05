@@ -9,6 +9,11 @@ androidxActivity = "1.10.1"
 composeBom = "2025.09.00"
 wearCompose = "1.5.0"
 lifecycle = "2.9.3"
+playServicesWearable = "19.0.0"
+wearTiles = "1.4.1"
+wearProtolayout = "1.2.1"
+wearComplications = "1.2.1"
+concurrentFutures = "1.2.0"
 
 compileSdk = "36"
 minSdkPhone = "26"
@@ -31,6 +36,12 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 
 wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wearCompose" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
+wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "wearTiles" }
+wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "wearProtolayout" }
+wear-protolayout-expression = { module = "androidx.wear.protolayout:protolayout-expression", version.ref = "wearProtolayout" }
+wear-complications-data-source = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "wearComplications" }
+concurrent-futures = { module = "androidx.concurrent:concurrent-futures", version.ref = "concurrentFutures" }
+play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

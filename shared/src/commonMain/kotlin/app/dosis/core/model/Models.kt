@@ -41,6 +41,8 @@ data class Medicine(
     val inCabinet: Boolean = true,
     val treatment: Treatment? = null,
     val stock: Stock? = null,
+    /** Epoch millis of the last change; the newer copy wins when phone, watch and web merge. */
+    val updatedAt: Long = 0,
 ) {
     val displayName: String get() = if (strength.isNullOrBlank()) name else "$name $strength"
 }
@@ -111,4 +113,19 @@ data class Dose(
     val status: DoseStatus,
     val amount: String? = null,
     val note: DoseNote? = null,
+    /** Epoch millis of the last change (e.g. a note added later); the newer copy wins on merge. */
+    val updatedAt: Long = 0,
+)
+
+/** App preferences, saved and synced with the journal. */
+@Serializable
+data class Settings(
+    /** How the app greets you ("Hola, Ana"). Optional. */
+    val name: String? = null,
+    /** False until the welcome screens are finished (shown on first launch). */
+    val onboarded: Boolean = false,
+    /** Starting values for a new reminder; each reminder can still change them. */
+    val defaultReminderLevel: ReminderLevel = ReminderLevel.SOFT,
+    val defaultFollowUpMinutes: Int? = 30,
+    val updatedAt: Long = 0,
 )

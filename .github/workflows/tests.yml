@@ -21,3 +21,4 @@ jobs:
           --tests 'app.dosis.core.InteractionEngineTest'
           --tests 'app.dosis.core.RemindersTest'
           --tests 'app.dosis.core.ScheduleAndJournalTest'
+          --tests 'app.dosis.core.SyncSettingsExportTest'

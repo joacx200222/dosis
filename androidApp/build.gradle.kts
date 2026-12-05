@@ -34,6 +34,7 @@ android {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":sync"))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(platform(libs.compose.bom))

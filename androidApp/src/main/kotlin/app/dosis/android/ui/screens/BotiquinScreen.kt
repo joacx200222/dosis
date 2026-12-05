@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.dosis.android.ui.components.HairlineDivider
@@ -31,8 +32,7 @@ import app.dosis.android.ui.theme.Ink
 import app.dosis.core.journal.Journal
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.Medicine
-import app.dosis.core.model.ReminderLevel
-import app.dosis.core.model.Schedule
+import app.dosis.core.schedule.ScheduleText
 import kotlinx.datetime.number
 
 @Composable
@@ -83,7 +83,18 @@ fun BotiquinScreen(journal: Journal, state: JournalState, twoPane: Boolean, modi
 
 @Composable
 private fun MedicineDetail(journal: Journal, medicine: Medicine) {
-    Pill(medicine.appearance, height = 56.dp)
+    var styling by remember(medicine.id) { mutableStateOf(false) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Pill(medicine.appearance, height = 56.dp, modifier = Modifier.clickable { styling = true })
+        TextButton(onClick = { styling = true }, modifier = Modifier.padding(start = 12.dp)) { Text("Cambiar apariencia") }
+    }
+    if (styling) {
+        PillAppearanceSheet(
+            medicine = medicine,
+            onSave = { journal.upsertMedicine(medicine.copy(appearance = it)); styling = false },
+            onDismiss = { styling = false },
+        )
+    }
     Spacer(Modifier.height(16.dp))
     Text(medicine.name, style = MaterialTheme.typography.displayLarge)
     medicine.strength?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
@@ -110,6 +121,7 @@ private fun MedicineDetail(journal: Journal, medicine: Medicine) {
                 editing = false
             },
             onDismiss = { editing = false },
+            defaults = journal.state.value.settings,
         )
     }
 
@@ -118,17 +130,4 @@ private fun MedicineDetail(journal: Journal, medicine: Medicine) {
     InteractionSections(remember(medicine, data, cabinet) { journal.preview(medicine) })
 }
 
-private fun summary(m: Medicine): String? {
-    val t = m.treatment ?: return null
-    val schedule = when (val s = t.schedule) {
-        is Schedule.Daily -> "Diario · " + s.times.joinToString(" y ") { "%02d:%02d".format(it.hour, it.minute) }
-        is Schedule.SpecificDays -> s.days.sortedBy { it.ordinal }.joinToString(" ") { "LMXJVSD"[it.ordinal].toString() } +
-            " · " + s.times.joinToString(" y ") { "%02d:%02d".format(it.hour, it.minute) }
-        is Schedule.EveryHours -> "Cada ${s.hours} h desde las %02d:%02d".format(s.firstDose.hour, s.firstDose.minute)
-        is Schedule.Cyclic -> "Cíclico ${s.daysOn}/${s.daysOff}"
-        Schedule.AsNeeded -> "Cuando lo necesite"
-    }
-    if (t.schedule == Schedule.AsNeeded) return schedule
-    val level = if (t.reminderLevel == ReminderLevel.STRONG) "Recordatorio fuerte" else "Recordatorio suave"
-    return "$schedule · $level"
-}
+private fun summary(m: Medicine): String? = ScheduleText.summary(m.treatment)

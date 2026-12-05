@@ -26,13 +26,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import app.dosis.android.ui.screens.AjustesScreen
+import app.dosis.android.ui.screens.BienvenidaScreen
 import app.dosis.android.ui.screens.BotiquinScreen
 import app.dosis.android.ui.screens.HistorialScreen
 import app.dosis.android.ui.screens.HoyScreen
 import app.dosis.android.ui.theme.Ink
 import app.dosis.core.journal.Journal
 
-enum class Tab(val label: String) { HOY("Hoy"), HISTORIAL("Historial"), BOTIQUIN("Botiquín") }
+enum class Tab(val label: String) { HOY("Hoy"), HISTORIAL("Historial"), BOTIQUIN("Botiquín"), AJUSTES("Ajustes") }
 
 /**
  * Phone: bottom bar, one column. Tablet (≥ 600 dp, e.g. Tab S11): navigation rail
@@ -43,6 +45,14 @@ fun DosisApp(journal: Journal) {
     val state by journal.state.collectAsState()
     var tab by rememberSaveable { mutableStateOf(Tab.HOY) }
 
+    // First launch, or "Ver la bienvenida otra vez" in Ajustes (that sets updatedAt). Someone updating
+    // from a version without settings already has medicines and never touched settings: no welcome.
+    val s = state.settings
+    if (!s.onboarded && (state.medicines.isEmpty() || s.updatedAt > 0)) {
+        BienvenidaScreen(journal)
+        return
+    }
+
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val expanded = maxWidth >= 600.dp
         val content: @Composable (Modifier) -> Unit = { m ->
@@ -50,6 +60,7 @@ fun DosisApp(journal: Journal) {
                 Tab.HOY -> HoyScreen(journal, state, twoPane = expanded, modifier = m)
                 Tab.HISTORIAL -> HistorialScreen(state, twoPane = expanded, modifier = m)
                 Tab.BOTIQUIN -> BotiquinScreen(journal, state, twoPane = expanded, modifier = m)
+                Tab.AJUSTES -> AjustesScreen(journal, state, modifier = m)
             }
         }
 

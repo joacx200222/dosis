@@ -9,6 +9,16 @@ import kotlin.time.ExperimentalTime
 @OptIn(ExperimentalTime::class)
 fun nowLocal(): LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
 
+@OptIn(ExperimentalTime::class)
+fun epochMillis(): Long = Clock.System.now().toEpochMilliseconds()
+
+/** "8 nov 2026" */
+fun kotlinx.datetime.LocalDate.shortSpanishDate(): String = "$day ${months[month.ordinal].take(3)} $year"
+
+/** "08/11/2026" */
+fun kotlinx.datetime.LocalDate.numericDate(): String =
+    "${day.toString().padStart(2, '0')}/${month.ordinal.plus(1).toString().padStart(2, '0')}/$year"
+
 private val weekdays = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 private val months = listOf(
     "enero", "febrero", "marzo", "abril", "mayo", "junio",

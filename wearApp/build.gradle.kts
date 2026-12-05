@@ -30,6 +30,12 @@ android {
 
 dependencies {
     implementation(project(":shared"))
+    implementation(project(":sync"))
+    implementation(libs.wear.tiles)
+    implementation(libs.wear.protolayout)
+    implementation(libs.wear.protolayout.expression)
+    implementation(libs.wear.complications.data.source)
+    implementation(libs.concurrent.futures)
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)

@@ -10,9 +10,13 @@ import app.dosis.core.interactions.InteractionEngine
 import app.dosis.core.journal.Journal
 import app.dosis.core.journal.JournalCodec
 import app.dosis.core.journal.JournalState
+import app.dosis.sync.JournalSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.concurrent.thread
@@ -32,6 +36,7 @@ object AppGraph {
         Journal(InteractionEngine(interactionData), load()) { JournalCodec.newId() }
     }
 
+    @OptIn(FlowPreview::class)
     fun init(context: Context) {
         app = context.applicationContext
         ReminderNotifications.createChannels(app)
@@ -45,6 +50,13 @@ object AppGraph {
                 save(state)
                 ReminderScheduler.reschedule(app, state)
             }
+        }
+        // Watch sync: catch up with what the watch published while we were closed, then publish
+        // our copy after every change (debounced so typing a note doesn't send every letter).
+        scope.launch {
+            JournalSync.pull(app).forEach { journal.merge(it) }
+            JournalSync.push(app, journal.state.value)
+            journal.state.drop(1).debounce(1_500).collect { JournalSync.push(app, it) }
         }
     }
 
