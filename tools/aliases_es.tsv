@@ -39,7 +39,8 @@ Metoclopramide	Metoclopramida	Plasil
 Domperidone	Domperidona	Motilium
 Ondansetron	Ondansetrón	Zofran
 Loperamide	Loperamida	Imodium
-Scopolamine	Hioscina	Buscapina|Butilbromuro de hioscina|Escopolamina|Buscapina Compositum
+Scopolamine	Hioscina	Escopolamina|Bromhidrato de escopolamina
+Butylscopolamine	Butilescopolamina	Butilbromuro de escopolamina|N-butilbromuro de escopolamina|Butil bromuro de escopolamina|Butilbromuro de hioscina|Buscapina|Buscapina Compositum
 Simethicone	Simeticona	Gas-X|Luftal|Gaseovet
 Bismuth subsalicylate	Subsalicilato de bismuto	Pepto-Bismol|Bismutol
 Amoxicillin	Amoxicilina	Augmentin|Amoxil
@@ -121,7 +122,7 @@ Amitriptyline	Amitriptilina	Tryptanol
 Clomipramine	Clomipramina	Anafranil
 Mirtazapine	Mirtazapina	Remeron
 Trazodone	Trazodona
-Bupropion	Bupropión	Wellbutrin
+Bupropion	Bupropión	Wellbutrin|Anfebutamona
 Vortioxetine	Vortioxetina	Brintellix
 Alprazolam	Alprazolam	Xanax
 Clonazepam	Clonazepam	Rivotril
@@ -165,7 +166,7 @@ Alendronic acid	Ácido alendrónico	Alendronato|Fosamax
 Ferrous sulfate anhydrous	Sulfato ferroso	Hierro
 Folic acid	Ácido fólico
 Cyanocobalamin	Vitamina B12
-Cholecalciferol	Vitamina D	Vitamina D3
+Cholecalciferol	Vitamina D	Vitamina D3|Colecalciferol
 Ascorbic acid	Vitamina C	Redoxon
 Calcium carbonate	Carbonato de calcio	Calcio|Tums
 Magnesium hydroxide	Hidróxido de magnesio	Leche de magnesia|Milanta
@@ -198,3 +199,9 @@ Bictegravir	Bictegravir	BIC|Biktarvy
 Abacavir	Abacavir	ABC|Triumeq
 Efavirenz	Efavirenz	EFV|TLE|Tenofovir/Lamivudina/Efavirenz
 Mefenamic acid	Ácido mefenámico	Ponstan
+Norepinephrine	Norepinefrina	Noradrenalina
+Triamcinolone	Triamcinolona	Triancinolona
+Hydroxocobalamin	Hidroxocobalamina	Hidroxicobalamina
+Diethylpropion	Anfepramona	Dietilpropión
+Leucovorin	Ácido folínico	Folinato|Folinato de calcio|Leucovorina
+Povidone-iodine	Povidona yodada	Yodo povidona|Iodopovidona

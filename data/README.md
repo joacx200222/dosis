@@ -6,8 +6,11 @@ sources whose licenses don't allow (or don't clearly allow) redistribution. See 
 
 To build it:
 
-1. Download the sources into `tools/raw/` (the URLs are listed at the top of
-   `tools/build_interactions.py`).
+1. Download the sources into `tools/raw/`: `python -I tools/fetch_raw.py` (the URLs are also listed
+   at the top of `tools/build_interactions.py`).
+   Peru's DIGEMID registry is not downloadable: it was delivered by DIGEMID on request (public-information
+   law). Put the `.xlsx` (columns RS, NOMBRE, ..., IFAS) in `tools/raw/digemid/`. It is optional; without it
+   Peruvian brands come only from `tools/aliases_es.tsv`.
 2. Run:
 
 ```bash

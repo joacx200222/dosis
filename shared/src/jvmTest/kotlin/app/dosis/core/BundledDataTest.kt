@@ -30,14 +30,48 @@ class BundledDataTest {
         assertNotNull(data.database.drugDrug("ibuprofen", "naproxen"))
         assertNotNull(data.database.drugDrug("Warfarin", "ACETYLSALICYLIC ACID"))
         // Missing from the public DDInter CSVs, filled by tools/curated_pairs.tsv:
-        // Missing from the public DDInter CSVs, filled by tools/curated_pairs.tsv:
         assertEquals(Severity.MAJOR, data.database.drugDrug("sildenafil", "nitroglycerin")?.severity)
         assertEquals(Severity.MAJOR, data.database.drugDrug("Sertraline", "Tramadol")?.severity)
         assertEquals(Severity.MAJOR, data.database.drugDrug("phenelzine", "sertraline")?.severity)
+        // The FDA label says "severe hyperkalemia", but the hand-reviewed rule keeps its level.
         assertEquals(Severity.MODERATE, data.database.drugDrug("spironolactone", "enalapril")?.severity)
-        assertEquals(Severity.MAJOR, data.database.drugDrug("Sertraline", "Tramadol")?.severity)
-        assertEquals(Severity.MAJOR, data.database.drugDrug("phenelzine", "sertraline")?.severity)
-        assertEquals(Severity.MODERATE, data.database.drugDrug("spironolactone", "enalapril")?.severity)
+    }
+
+    @Test
+    fun fdaLabelsFillPairsDdinterLacks() {
+        val db = data.database
+        // Tizanidine's label: contraindicated with ciprofloxacin (neither pair is in DDInter's downloads).
+        val tiza = db.drugDrug("ciprofloxacin", "tizanidine")
+        assertEquals(Severity.MAJOR, tiza?.severity)
+        assertTrue(tiza!!.source.contains("FDA"), tiza.source)
+        // Mentioned without "avoid"/"contraindicated": moderate, never minor.
+        assertEquals(Severity.MODERATE, db.drugDrug("fluoxetine", "metoprolol")?.severity)
+        // DDInter still wins where it has the pair.
+        assertTrue(db.drugDrug("warfarin", "fluconazole")!!.source.contains("DDInter"))
+    }
+
+    @Test
+    fun usBrandsReachTheMedicineWithPairs() {
+        // RxNorm says "aspirin" / "albuterol"; DDInter's pairs are under the international names.
+        assertEquals(setOf("acetylsalicylic acid"), data.lexicon.ingredientsFor("Durlaza"))
+        assertEquals(setOf("salbutamol"), data.lexicon.ingredientsFor("Proair"))
+        assertEquals(setOf("rifampicin"), data.lexicon.ingredientsFor("Rifadin"))
+        // Bufferin is buffered aspirin (DIGEMID lists the antacids too); the aspirin has the pairs.
+        assertTrue("acetylsalicylic acid" in data.lexicon.ingredientsFor("Bufferin"))
+        assertNotNull(data.database.drugDrug("warfarin", "acetylsalicylic acid"))
+    }
+
+    @Test
+    fun peruvianBrandsFromDigemidResolve() {
+        val lx = data.lexicon
+        assertEquals(setOf("acetaminophen", "dextromethorphan", "phenylephrine"), lx.ingredientsFor("Gripacheck"))
+        assertEquals(setOf("acetaminophen", "caffeine"), lx.ingredientsFor("Panadol Forte"))
+        assertEquals(setOf("acetaminophen", "caffeine", "ergotamine"), lx.ingredientsFor("Migradorixina"))
+        // "DICLOFENACO DE SODIO" is diclofenac (with its pairs), not a new medicine without them.
+        assertEquals(setOf("diclofenac"), lx.ingredientsFor("Dolocordralan Forte"))
+        // Buscapina is butylscopolamine, not scopolamine; its pairs come from tools/curated_pairs.tsv.
+        assertEquals(setOf("butylscopolamine"), lx.ingredientsFor("Buscapina"))
+        assertEquals(Severity.MODERATE, data.database.drugDrug("butylscopolamine", "amitriptyline")?.severity)
     }
 
     @Test
@@ -126,7 +160,7 @@ class BundledDataTest {
         assertEquals(setOf("metamizole"), lx.ingredientsFor("Metamizol sódico"))
         // CIMA combinations are one product.
         assertEquals(setOf("valsartan", "amlodipine", "hydrochlorothiazide"), lx.ingredientsFor("Valsartan, amlodipino e hidroclorotiazida"))
-        assertEquals(setOf("scopolamine", "metamizole"), lx.ingredientsFor("Buscapina Compositum"))
+        assertEquals(setOf("butylscopolamine", "metamizole"), lx.ingredientsFor("Buscapina Compositum"))
 
         val journal = DemoData.journal(InteractionEngine(InteractionDataStore(data)))
         assertTrue(journal.suggest("ceftaz").any { it.name == "Ceftazidima" })
@@ -150,7 +184,7 @@ class BundledDataTest {
         // Registry ATC codes can be wrong; the ingredient text wins (Enterogermina is Bacillus clausii).
         assertEquals(setOf("bacillus clausii"), data.lexicon.ingredientsFor("Enterogermina"))
         // "Carbonato de calcio equivalente a calcio": the salt, not a bare "calcio".
-        assertEquals(setOf("calcium carbonate", "cholecalciferol"), data.lexicon.ingredientsFor("Caltrate"))
+        assertEquals(setOf("calcium carbonate", "cholecalciferol"), data.lexicon.ingredientsFor("Zivical D"))
     }
 
     @Test

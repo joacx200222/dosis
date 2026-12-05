@@ -26,13 +26,13 @@
 @ARB	Losartan|Valsartan|Irbesartan|Candesartan|Telmisartan|Olmesartan
 @K_SPARING	Spironolactone|Eplerenone|Amiloride|Triamterene|Potassium chloride
 @THIAZIDE_LOOP	Hydrochlorothiazide|Chlorthalidone|Indapamide|Furosemide|Torasemide|Bumetanide
-@NSAID	Ibuprofen|Naproxen|Diclofenac|Ketorolac|Ketoprofen|Meloxicam|Celecoxib|Etoricoxib|Indometacin|Piroxicam|Acetylsalicylic acid
+@NSAID	Ibuprofen|Naproxen|Diclofenac|Ketorolac|Ketoprofen|Meloxicam|Celecoxib|Etoricoxib|Indomethacin|Piroxicam|Acetylsalicylic acid
 @BETA_BLOCKER	Propranolol|Metoprolol|Atenolol|Carvedilol|Bisoprolol|Nebivolol|Labetalol|Nadolol
 @NONDHP_CCB	Verapamil|Diltiazem
 @QT	Azithromycin|Clarithromycin|Erythromycin|Levofloxacin|Ciprofloxacin|Moxifloxacin|Haloperidol|Quetiapine|Citalopram|Escitalopram|Ondansetron|Amiodarone|Sotalol|Methadone|Hydroxychloroquine|Chloroquine|Domperidone|Fluconazole|Ziprasidone
 @INDUCER	Carbamazepine|Phenytoin|Phenobarbital|Oxcarbazepine|Topiramate|Rifampicin|Rifabutin|St. John's Wort|Modafinil
 @HORMONAL_CONTRACEPTIVE	Ethinylestradiol|Levonorgestrel|Drospirenone|Norethisterone|Desogestrel|Etonogestrel|Medroxyprogesterone acetate
-@ANTICOAGULANT	Warfarin|Rivaroxaban|Apixaban|Dabigatran etexilate|Edoxaban|Heparin|Enoxaparin
+@ANTICOAGULANT	Warfarin|Rivaroxaban|Apixaban|Dabigatran|Edoxaban|Heparin|Enoxaparin
 @ANTIPLATELET	Clopidogrel|Acetylsalicylic acid|Ticagrelor|Prasugrel
 
 @MAOI	@SEROTONERGIC	major	IMAO + otro serotoninérgico: riesgo de síndrome serotoninérgico (fiebre, rigidez, confusión). Combinación contraindicada.
@@ -86,3 +86,9 @@ Tenofovir disoproxil	Didanosine	major	Combinación no recomendada: más toxicida
 Lamivudine	Emtricitabine	major	No se combinan: son el mismo tipo de medicamento (duplicado).
 Lamivudine	Cladribine	major	Evitar: la lamivudina puede reducir el efecto de la cladribina.
 Lamivudine	Trimethoprim|Sulfamethoxazole	minor	El cotrimoxazol sube un poco el nivel de lamivudina; normalmente no requiere cambios.
+# Butilescopolamina (Buscapina): DDInter no trae pares. Ficha técnica: potencia el efecto anticolinérgico
+# de tricíclicos, antihistamínicos, antipsicóticos, quinidina, amantadina y disopiramida; con antagonistas
+# dopaminérgicos (metoclopramida) se anulan; potencia la taquicardia de los beta-adrenérgicos.
+Butylscopolamine	@TCA|@SEDATING_ANTIHISTAMINE|@ANTIPSYCHOTIC_SEDATING|Haloperidol|Quinidine|Amantadine|Disopyramide	moderate	Se suma el efecto anticolinérgico: boca seca, estreñimiento, retención de orina, pulso rápido.
+Butylscopolamine	Metoclopramide|Domperidone	moderate	Efectos opuestos sobre el intestino: pueden anularse entre sí.
+Butylscopolamine	Salbutamol|Fenoterol|Terbutaline	minor	Puede acelerar más el pulso.

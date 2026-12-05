@@ -8,19 +8,25 @@ Sources:
     dosis's own tables.
 
 Usage:  python -I tools/build_interactions.py <raw_dir> <output.tsv>
+        (python -I tools/fetch_raw.py downloads everything below into tools/raw)
 Downloads (put them in raw_dir):
   https://ddinter2.scbdd.com/static/media/download/ddinter_downloads_code_{A,B,D,H,L,P,R,V}.csv
   https://raw.githubusercontent.com/TripSit/drugs/main/combos.json
   Optional, Spanish names: CIMA (AEMPS) ATC list, pages 1..37, saved as raw_dir/cima/atc_<page>.json:
   https://cima.aemps.es/cima/rest/maestras?maestra=7&codigo=A&pagina=<page>
   Optional, brands/products:
+  - DIGEMID (Peru) registry, delivered by DIGEMID on request (not downloadable) -> raw_dir/digemid/*.xlsx
+    (first sheet, columns RS, NOMBRE, ..., SITUACION, CODIGO_ATC, IFAS with ingredients joined by " + ")
   - CIMA products, pages 1..128 -> raw_dir/cima/products/p_<page>.json
     https://cima.aemps.es/cima/rest/medicamentos?pagina=<page>
   - INVIMA (datos.gov.co) datasets i7cb-raxc, vgr4-gemg, vwwf-4ftk, spzp-dfuc -> raw_dir/invima/<id>_<offset>.json
     https://www.datos.gov.co/resource/<id>.json?$select=producto,principioactivo,atc
       &$group=producto,principioactivo,atc&$limit=50000&$offset=<offset>
   - RxNorm prescribable subset (no license) -> raw_dir/rxnorm/RXNCONSO.RRF and RXNREL.RRF
-    https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_<MMDDYYYY>.zip
+    https://download.nlm.nih.gov/rxnorm/RxNorm_full_prescribe_current.zip
+  Optional, more drug-drug pairs (public domain): openFDA drug labels, reduced to one JSON object per
+  label with the fields {"generic": [...], "di": [...], "ci": [...]} -> raw_dir/openfda/*.jsonl
+    https://api.fda.gov/download.json  (results.drug.label.partitions)
 
 Output format (UTF-8, tab-separated, one record per line):
   #dosis-interactions  <version>  <date>
@@ -28,6 +34,7 @@ Output format (UTF-8, tab-separated, one record per line):
   D  <english>  <spanish or ''>  <aliases|..>  <generated|..>  <1 = common>  <brands/products|..>
      drugs; index = order of D lines. A product listed under several drugs is a combination.
   P  <a base36>  <items>   items = <delta base36><level>; level . unknown , minor ; moderate ! major
+  F  <a base36>  <items>   same as P, pairs found in FDA labels that DDInter does not have
   Q  <drug a index>  <drug b index>  <level>  <source codes,>  <description>   curated pair (overrides P)
   X  <drug index>  <SUBSTANCE>  <level>  <source codes,>  <description>
 """
@@ -50,7 +57,49 @@ SOURCES = [
     ("ddinter", "DDInter 2.0 (CC BY-NC-SA 4.0)"),
     ("tripsit", "TripSit"),
     ("dosis", "Tabla dosis"),
+    ("openfda", "Fichas técnicas FDA (openFDA)"),
 ]
+
+# US (USAN) names <-> the international names DDInter uses, for RxNorm and FDA labels. Without this,
+# "aspirin" from RxNorm became a second medicine without pairs and its brands (Bayer, Excedrin...)
+# showed no interactions. Either side may be the DDInter name; the one DDInter has wins.
+US_NAMES = [
+    ("aspirin", "Acetylsalicylic acid"), ("albuterol", "Salbutamol"), ("levalbuterol", "Levosalbutamol"),
+    ("rifampin", "Rifampicin"), ("isoproterenol", "Isoprenaline"), ("methamphetamine", "Metamfetamine"),
+    ("torsemide", "Torasemide"), ("cromolyn", "Cromoglicic acid"), ("cromolyn sodium", "Cromoglicic acid"),
+    ("mesalamine", "Mesalazine"), ("norethindrone", "Norethisterone"), ("dipyrone", "Metamizole"),
+    ("clavulanate", "Clavulanic acid"), ("lithium", "Lithium carbonate"), ("lithium cation", "Lithium carbonate"),
+    ("ethinyl estradiol", "Ethinylestradiol"), ("meperidine", "Pethidine"), ("glyburide", "Glibenclamide"),
+    ("cyclosporine", "Ciclosporin"), ("epinephrine", "Adrenaline"), ("norepinephrine", "Noradrenaline"),
+    ("indomethacin", "Indometacin"), ("cholestyramine", "Colestyramine"), ("acetaminophen", "Paracetamol"),
+    ("valproate", "Valproic acid"), ("divalproex", "Valproic acid"), ("divalproex sodium", "Valproic acid"),
+    ("hydroxyurea", "Hydroxycarbamide"), ("leuprolide", "Leuprorelin"), ("meclizine", "Meclozine"),
+    ("phytonadione", "Phytomenadione"), ("niacin", "Nicotinic acid"), ("succinylcholine", "Suxamethonium"),
+    ("benztropine", "Benzatropine"), ("dicyclomine", "Dicycloverine"), ("glycopyrrolate", "Glycopyrronium"),
+    ("thiothixene", "Tiotixene"), ("sulfisoxazole", "Sulfafurazole"), ("penicillin g", "Benzylpenicillin"),
+    ("penicillin v", "Phenoxymethylpenicillin"), ("metaproterenol", "Orciprenaline"),
+    ("methylergonovine", "Methylergometrine"), ("ergonovine", "Ergometrine"), ("mechlorethamine", "Chlormethine"),
+    ("ethacrynic acid", "Etacrynic acid"), ("ascorbic acid", "Vitamin C"), ("dextroamphetamine", "Dexamfetamine"),
+    ("amphetamine", "Amfetamine"), ("guaifenesin", "Guaiphenesin"), ("simethicone", "Dimeticone"),
+    ("butalbital", "Talbutal"), ("acyclovir", "Aciclovir"), ("valacyclovir", "Valaciclovir"),
+    ("cephalexin", "Cefalexin"), ("cefazolin", "Cefazolin"), ("estradiol valerate", "Estradiol"),
+    ("medroxyprogesterone", "Medroxyprogesterone acetate"), ("dabigatran etexilate", "Dabigatran"),
+    ("salmeterol xinafoate", "Salmeterol"), ("nitroglycerin", "Glyceryl trinitrate"),
+    ("furosemide", "Frusemide"), ("lidocaine", "Lignocaine"), ("scopolamine", "Hyoscine"),
+]
+
+
+def us_skeleton(name):
+    """Spelling-insensitive key so USAN and INN spellings meet (cephalexin ~ cefalexin, acyclovir ~ aciclovir)."""
+    s = norm(name)
+    s = re.sub(r"ph", "f", s)
+    s = re.sub(r"th", "t", s)
+    s = re.sub(r"y", "i", s)
+    s = re.sub(r"ae|oe", "e", s)
+    s = re.sub(r"k", "c", s)
+    s = re.sub(r"(.)\1", r"\1", s)
+    s = re.sub(r"[^a-z ]", "", s)
+    return re.sub(r"e$", "", s.strip())
 
 # Every Substance in the Kotlin enum, in order. Kept in sync with Interactions.kt.
 SUBSTANCES = [
@@ -300,8 +349,9 @@ SALT_TAIL = re.compile(
     r"\s+(sodic[oa]|potasic[oa]|calcic[oa]|magnesic[oa]|clorhidrato|clohidrato|diclorhidrato|hidrocloruro|"
     r"bromhidrato|mesilato|maleato|fumarato|succinato|tartrato|besilato|medoxomilo|dipropionato|propionato|"
     r"acetato|sulfato|citrato|fosfato|monohidrato|dihidrato|trihidrato|hemihidrato|anhidr[oa]|base|usp|bp|"
-    r"micronizad[oa]|diluid[oa].*|sodium|potassium|calcium|hydrochloride|sulfate|citrate|maleate|"
-    r"mesylate|tartrate|succinate|fumarate|acetate|monohydrate|anhydrous|ep|nf|ph eur|hcl)$"
+    r"micronizad[oa]|pesad[oa]|precipitad[oa]|liger[oa]|diluid[oa].*|sodium|potassium|calcium|hydrochloride|sulfate|citrate|maleate|"
+    r"mesylate|tartrate|succinate|fumarate|acetate|monohydrate|anhydrous|ep|nf|ph eur|hcl|"
+    r"medoxomil|cilexetil|etexilate|axetil|proxetil|pivoxil)$"
 )
 GENERIC_WORDS = {"acido", "sodio", "calcio", "potasio", "magnesio", "cloruro", "vitamina", "extracto", "aceite",
                  "agua", "sal", "sales", "complejo", "acid", "sodium", "calcium", "potassium", "vitamin"}
@@ -350,6 +400,53 @@ def ingredient_candidates(text):
     return [o for o in dict.fromkeys(out) if len(o) >= 3 and o not in GENERIC_WORDS]
 
 
+# Salt spellings used mostly in Peru's registry (DIGEMID): "DICLOFENACO DE SODIO", "FOSFATO SODICO DE
+# DEXAMETASONA", "KETOROLACO TROMETAMOL", "OXALATO DE ESCITALOPRAM", "SULFATO FERROSO HEPTAHIDRATO".
+ALT_TAIL = re.compile(
+    r"(\s+de)?\s+(sodio|potasio|calcio|magnesio|trometamol|trometamina|axetilo|hiclato|hidrato|heptahidrato|"
+    r"tetrahidrato|pentahidrato|sesquihidrato|hexahidrato|seco|sodica|sodico|disodico|potasica|potasico)$")
+# Salt, ester and form words around the medicine itself: "RESINATO DE CODEINA", "TANATO DE CLORFENAMINA",
+# "DICLOFENACO DIETILAMINA", "ERBUMINA PERINDOPRIL", "TARTRATO ACIDO DE CINITAPRIDA".
+SALT_WORDS_ES = set((
+    "sodio potasio calcio magnesio sodico sodica disodico disodica trisodico semisodico potasico potasica "
+    "dipotasico calcico magnesico oxalato bisulfato etilsuccinato estolato estearato lactobionato besilato "
+    "mesilato fosfato succinato acetato monoacetato clorhidrato monoclorhidrato diclorhidrato hidrocloruro "
+    "bromhidrato maleato tartrato bitartrato citrato fumarato hemifumarato valerato propionato dipropionato "
+    "furoato enantato cipionato decanoato undecanoato caproato pamoato palmitato tanato resinato napsilato "
+    # Not butilbromuro / metilbromuro: butylscopolamine (Buscapina) is not scopolamine.
+    "xinafoato benzoato metilsulfato digluconato gluconato dietilamina trometamol "
+    "trometamina meglumina dimeglumina erbumina terbutilamina olamina axetilo pivoxilo hiclato propanodiol "
+    "sacarato hidrato monohidrato dihidrato trihidrato tetrahidrato pentahidrato hexahidrato heptahidrato "
+    "hemihidrato hemiheptahidrato sesquihidrato anhidro anhidra base sulfato de").split())
+ANION = re.compile(r"^(carbonato|citrato|cloruro|oxido|sulfato|fosfato|gluconato|lactato|acetato|ascorbato|"
+                   r"bicarbonato|hidroxido|bisglicinato|caseinato|glicerofosfato|pantotenato|picolinato)$")
+
+
+def ingredient_alternatives(cands):
+    """More spellings of the candidates, used ONLY to match a known medicine, never to name a new one."""
+    out = []
+    for c in cands:
+        for _ in range(3):
+            q = ALT_TAIL.sub("", c).strip()
+            if q == c or not q or ANION.match(q) or q in GENERIC_WORDS:
+                break
+            c = q
+            out.append(c)
+        q = re.sub(r"\s+", " ", re.sub(r"(^|\s)(dl|d|l)-\s*(alfa\s*-?\s*)?", " ", c)).strip()
+        words = q.split()
+        if len(words) > 1 and words[0] != "acido":
+            words = [w for i, w in enumerate(words) if w not in SALT_WORDS_ES and not (w == "acido" and i > 0)]
+            if words:
+                q = " ".join(words)
+        if q and q != c and q not in GENERIC_WORDS and len(q) >= 4:
+            out.append(q)
+        for x in (c, q):
+            m = re.fullmatch(r"([a-z]{4,})ato", x or "")
+            if m:                        # "alendronato" -> "acido alendronico"
+                out.append(f"acido {m.group(1)}ico")
+    return [o for o in dict.fromkeys(out) if o not in cands]
+
+
 def clean_product(name):
     """Brand part of a product name in Title Case, or None if nothing usable is left."""
     s = norm(name).replace("®", " ").replace("™", " ").replace("©", " ")
@@ -365,13 +462,72 @@ def clean_product(name):
     return " ".join(w.upper() if ("." in w and len(w) <= 6) else w.capitalize() for w in s.split())
 
 
-def import_products(raw_dir, drugs, es):
+def read_xlsx(path):
+    """Rows of the first sheet of an .xlsx as lists of strings (standard library only)."""
+    import zipfile
+    import xml.etree.ElementTree as ET
+    ns = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
+    rel_ns = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+    with zipfile.ZipFile(path) as z:
+        shared = []
+        if "xl/sharedStrings.xml" in z.namelist():
+            for si in ET.fromstring(z.read("xl/sharedStrings.xml")).iter(ns + "si"):
+                shared.append("".join(t.text or "" for t in si.iter(ns + "t")))
+        # First sheet in workbook order, through its relationship id.
+        wb = ET.fromstring(z.read("xl/workbook.xml"))
+        rid = next(wb.iter(ns + "sheet")).get(rel_ns + "id")
+        rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+        target = next(r.get("Target") for r in rels if r.get("Id") == rid).lstrip("/")
+        target = target if target.startswith("xl/") else "xl/" + target
+        rows = []
+        with z.open(target) as fh:
+            for _, el in ET.iterparse(fh):
+                if el.tag != ns + "row":
+                    continue
+                row = []
+                for c in el.iter(ns + "c"):
+                    col = 0
+                    for ch in re.match(r"[A-Z]+", c.get("r")).group(0):
+                        col = col * 26 + ord(ch) - 64
+                    t = c.get("t")
+                    if t == "inlineStr":
+                        v = "".join(x.text or "" for x in c.iter(ns + "t"))
+                    else:
+                        ve = c.find(ns + "v")
+                        v = "" if ve is None else (shared[int(ve.text)] if t == "s" else ve.text or "")
+                    row.extend([""] * (col - len(row)))
+                    row[col - 1] = v.strip()
+                rows.append(row)
+                el.clear()
+    return rows
+
+
+def digemid_rows(raw_dir):
+    """DIGEMID (Peru) registry rows as dicts keyed by header, current registrations first."""
+    out = []
+    for f in sorted(glob.glob(os.path.join(raw_dir, "digemid", "*.xlsx"))):
+        rows = read_xlsx(f)
+        if not rows:
+            continue
+        head = [h.strip().upper() for h in rows[0]]
+        if "NOMBRE" not in head or "IFAS" not in head:
+            continue
+        for r in rows[1:]:
+            out.append({h: (r[i] if i < len(r) else "") for i, h in enumerate(head)})
+    # When two registrations give the same brand different ingredients, the current one wins.
+    order = {"VIGENTE": 0, "EN PROCESO DE REINSCRIPCION": 1}
+    out.sort(key=lambda r: order.get(r.get("SITUACION", "").upper(), 2))
+    return out
+
+
+def import_products(raw_dir, drugs, es, ddinter_names=frozenset()):
     """Adds brand names as aliases on their ingredients (combinations on every ingredient).
 
-    Sources (all optional, in raw_dir): invima/*.json (Colombia, datos.gov.co), cima/products/*.json
-    (Spain), rxnorm/RXNCONSO.RRF + RXNREL.RRF (United States, prescribable subset).
+    Sources (all optional, in raw_dir): digemid/*.xlsx (Peru, every registration status),
+    invima/*.json (Colombia, datos.gov.co), cima/products/*.json (Spain),
+    rxnorm/RXNCONSO.RRF + RXNREL.RRF (United States, prescribable subset).
     Ingredients nobody knows yet become new medicines (without interaction pairs).
-    Mutates es; returns (drugs, stats).
+    Mutates es; returns (drugs, product_of, stats, known) where known maps normalized names to drugs.
     """
     drugs = set(drugs)
     known = {}
@@ -386,6 +542,19 @@ def import_products(raw_dir, drugs, es):
     for d in sorted(drugs):
         learn(d)
 
+    # US names point at the DDInter medicine (the one with interaction pairs), overriding any guess.
+    by_norm = {norm(d): d for d in drugs}
+    for us, intl in US_NAMES:
+        target = next((by_norm[n] for n in (norm(intl), norm(us)) if by_norm.get(n) in ddinter_names), None)
+        if target:
+            known[norm(us)] = target
+            known[norm(intl)] = target
+    # Spelling-only differences (cephalexin ~ cefalexin), only towards medicines with pairs.
+    skeleton = {}
+    for d in ddinter_names:
+        k = us_skeleton(d)
+        skeleton[k] = None if k in skeleton and skeleton[k] != d else d
+
     # ATC code -> official Spanish name (CIMA), used first for INVIMA rows.
     atc_name = {}
     for f in glob.glob(os.path.join(raw_dir, "cima", "atc_*.json")):
@@ -396,13 +565,47 @@ def import_products(raw_dir, drugs, es):
 
     new_ingredients = {}
 
+    def near_known(c):
+        """A known name that differs from c only in its last 1-2 letters ("bacillus clausi" ~ "bacillus
+        clausii"). Never in the middle (pentamidina != pentamicina) nor on a short last word (vitamina a/e)."""
+        import bisect
+        last = c.split()[-1]
+        if len(c) < 8 or len(last) < 5:
+            return None
+        keys = near_known.keys
+        if keys is None or len(known) - len(keys) > 2000:   # re-sorting on every new name would be slow
+            keys = near_known.keys = sorted(known)
+        stem = c[: len(c) - 2]
+        hits = set()
+        for k in keys[bisect.bisect_left(keys, stem):]:
+            if not k.startswith(stem):
+                break
+            longer = (k.startswith(c) or c.startswith(k)) and abs(len(k) - len(c)) <= 2
+            last_letter = len(k) == len(c) and k[:-1] == c[:-1]
+            if k != c and (longer or last_letter):
+                hits.add(known[k])
+        return hits.pop() if len(hits) == 1 else None
+    near_known.keys = None
+
     def resolve(text, create=True, english=False):
         cands = ingredient_candidates(text)
-        for c in cands:
+        for c in cands + ingredient_alternatives(cands):
             if c in known:
                 return known[c]
+        if english:
+            for c in cands:
+                d = skeleton.get(us_skeleton(c))
+                if d:
+                    known[c] = d
+                    return d
         if not cands or not create:
             return None
+        if not english:
+            for c in cands:
+                d = near_known(c)
+                if d:
+                    known[c] = d
+                    return d
         c = cands[-1] if len(cands) > 1 and not english else cands[0]
         words = c.split()
         if not words or words[0] in GENERIC_WORDS and len(words) == 1 or len(c) > 45 or EXCIPIENT.match(c):
@@ -417,6 +620,20 @@ def import_products(raw_dir, drugs, es):
 
     products = {}  # normalized brand -> (display, set(drugs), source rank)
 
+    # One-word brands written by hand (Panadol, Apronax, Kitadol): a product starting with one of them
+    # is a variant of that brand ("Panadol Forte", "Apronax Pro"), not a generic. A hand-written name that
+    # looks like the ingredient itself (Acetaminofén ~ Acetaminophen) is a synonym, not a brand.
+    synonyms = {"albuterol", "anfebutamona", "anticonceptivo", "antigripal", "cotrimoxazol", "dietilpropion",
+                "dipirona", "escopolamina", "folinato", "hierro", "hiperico", "iodopovidona", "noradrenalina",
+                "triancinolona"}
+    hand_brands = set()
+    for eng, sp, al in read_tsv("aliases_es.tsv", 3):
+        for a in al.split("|"):
+            a = norm(a)
+            if (len(a) >= 5 and " " not in a and "/" not in a and a not in synonyms
+                    and not any(n and (a[:5] == n[:5]) for n in (norm(eng), norm(sp)))):
+                hand_brands.add(a)
+
     def add_product(raw_name, ingredient_drugs, rank):
         brand = clean_product(raw_name)
         # Every ingredient must be known: a half-resolved combination would hide interactions.
@@ -430,9 +647,9 @@ def import_products(raw_dir, drugs, es):
         first = tokens[0]
         # Generic products ("Levetiracetam 500 mg", "Ibuprofeno Cinfa", "Acetaminofen-clorfeniramina")
         # are the ingredient itself, not a brand.
-        if first in GENERIC_WORDS or first in known or nb in known:
+        if first in GENERIC_WORDS or (first in known and first not in hand_brands) or nb in known:
             return
-        if any(len(t) >= 5 and known.get(t) in ds for t in tokens):  # "Adorem Acetaminofen"
+        if any(len(t) >= 5 and t not in hand_brands and known.get(t) in ds for t in tokens):  # "Adorem Acetaminofen"
             return
         flat = nb.replace(" ", "").replace("-", "")
         for d in ds:
@@ -443,6 +660,16 @@ def import_products(raw_dir, drugs, es):
         prev = products.get(nb)
         if prev is None or rank < prev[2]:
             products[nb] = (brand, ds, rank)
+
+    def by_atc(text, atc):
+        # Single-ingredient ATC, but only if its name agrees with the text: registries sometimes have the
+        # wrong code (Enterogermina = Bacillus clausii is filed as A07FA03 "Escherichia coli").
+        if len(atc) == 7 and atc[5:] < "50" and atc in atc_name:
+            atc_words = {w for w in re.findall(r"[a-z]{4,}", norm(atc_name[atc]))}
+            pa_words = {w for w in re.findall(r"[a-z]{4,}", norm(text))}
+            if atc_words & pa_words:
+                return resolve(atc_name[atc], create=False)
+        return None
 
     # INVIMA (Colombia): one row per product x ingredient, with ATC.
     rows = []
@@ -461,13 +688,8 @@ def import_products(raw_dir, drugs, es):
     inv = defaultdict(set)
     for prod, pa, atc in rows:
         d = resolve(pa, create=False)
-        if d is None and len(atc) == 7 and atc[5:] < "50" and atc in atc_name:
-            # Single-ingredient ATC, but only if its name agrees with the text: INVIMA sometimes has the
-            # wrong code (Enterogermina = Bacillus clausii is filed as A07FA03 "Escherichia coli").
-            atc_words = {w for w in re.findall(r"[a-z]{4,}", norm(atc_name[atc]))}
-            pa_words = {w for w in re.findall(r"[a-z]{4,}", norm(pa))}
-            if atc_words & pa_words:
-                d = resolve(atc_name[atc], create=False)
+        if d is None:
+            d = by_atc(pa, atc)
         if d is None:
             c = ingredient_candidates(pa)
             if c and len(seen_in[c[-1]]) >= 3:
@@ -518,6 +740,38 @@ def import_products(raw_dir, drugs, es):
         for cui, ds in bn_ings.items():
             add_product(brand[cui], ds, 3)
 
+    # DIGEMID (Peru): one row per registration, ingredients joined with " + ". Every status is kept
+    # (vencido, cancelado...): people still have those boxes at home. Peru's names rank first.
+    # Read last so its spellings meet the ingredients the other registries already created.
+    dig = digemid_rows(raw_dir)
+    dig_parts = [[p.strip() for p in re.split(r"\s+\+\s+", r.get("IFAS", "")) if p.strip()] for r in dig]
+    dig_seen = defaultdict(set)
+    for r, parts in zip(dig, dig_parts):
+        for p in parts:
+            c = ingredient_candidates(p)
+            if c:
+                dig_seen[c[-1]].add(norm(r.get("NOMBRE", "")))
+    dig_stats = defaultdict(int)
+    for r, parts in zip(dig, dig_parts):
+        if not parts or not r.get("NOMBRE"):
+            dig_stats["sin_ifa"] += 1
+            continue
+        atc = r.get("CODIGO_ATC", "").strip().upper()
+        ds = []
+        for p in parts:
+            d = resolve(p, create=False)
+            if d is None and len(parts) == 1:
+                d = by_atc(p, atc)
+            if d is None:
+                c = ingredient_candidates(p)
+                if c and len(dig_seen[c[-1]]) >= 3:
+                    d = resolve(p)
+            ds.append(d)
+        dig_stats["resueltas" if None not in ds else "sin_resolver"] += 1
+        add_product(r["NOMBRE"], ds, 0)
+    if dig:
+        print("DIGEMID:", len(dig), "registros;", dict(dig_stats))
+
     # Attach: a product is listed on each of its ingredients (several = combination product).
     # Kept apart from the hand-written/official names so search can rank brands after them.
     product_of = defaultdict(list)
@@ -528,7 +782,167 @@ def import_products(raw_dir, drugs, es):
                 product_of[d].append(display)
     stats = {"products": len(products), "new_ingredients": len(new_ingredients),
              "combos": sum(1 for v in products.values() if len(v[1]) > 1)}
-    return sorted(drugs), product_of, stats
+    return sorted(drugs), product_of, stats, known
+
+
+# ---------------------------------------------------------------------------------------------
+# openFDA drug labels: pairs DDInter's public files lack (ATC groups C, N, J, G, M, S...)
+# ---------------------------------------------------------------------------------------------
+# A label mentioning another medicine in "Drug interactions" is a pair. Never below moderate;
+# major when the sentence says contraindicated / avoid / fatal, or the mention is in "Contraindications".
+FDA_MAJOR = re.compile(
+    r"contraindicat|do not (use|administer|coadminister|co-administer|take|combine)|should not be "
+    r"(used|given|administered|coadministered|co-administered|combined|taken)|must not|avoid (the )?"
+    r"(concomitant|concurrent|use|coadministration|co-administration|combination)|life[- ]threatening|fatal|"
+    r"death|serotonin syndrome|torsade|hypertensive crisis|respiratory depression|profound sedation|coma\b|"
+    r"severe (hypotension|bleeding|hemorrhage|hyperkalemia|myopathy|rhabdomyolysis)|rhabdomyolysis", re.I)
+# Sentences that say there is NO interaction ("no clinically significant effect on digoxin").
+FDA_NEGATIVE = re.compile(
+    r"\bno (clinically |apparent |significant |relevant |meaningful |pharmacokinetic )*(effect|interaction|"
+    r"change|difference|alteration|dose adjustment|dosage adjustment)|did not (significantly )?(affect|alter|change|"
+    r"influence|increase|decrease)|not (significantly )?(affected|altered|changed)|was not observed|no "
+    r"(clinically )?(significant|relevant|meaningful)|has not been (studied|established|evaluated)|not been "
+    r"(studied|evaluated)|in vitro", re.I)
+# Words that are also medicine names but in label text almost always mean something else.
+FDA_STOP = {
+    "water", "oxygen", "alcohol", "ethanol", "sodium", "potassium", "calcium", "magnesium", "zinc", "iron",
+    "sugar", "glucose", "dextrose", "food", "milk", "salt", "starch", "lactose", "sucrose", "gelatin", "glycerin",
+    "urea", "albumin", "histamine", "serotonin", "dopamine", "acetylcholine", "glutamate", "cortisol",
+    "norepinephrine", "noradrenaline", "thrombin", "insulin", "estrogen", "estrogens", "progesterone", "vitamin",
+    "protein", "copper", "silver", "gold", "nitrogen", "helium", "air", "charcoal", "barium", "iodine", "fluoride",
+    "chloride", "bicarbonate", "phosphate", "sulfate", "citrate", "acetate", "lactate", "nitrate", "carbonate",
+    "hydroxide", "oxide", "amino acids", "fatty acids", "folate", "heme", "bile acids", "creatine", "tyramine",
+    "grapefruit", "caffeine", "nicotine", "tobacco", "cannabis", "cocaine",
+    # lab values, receptors, enzymes, classes and excipients that share a name with a "medicine"
+    "prothrombin", "creatinine", "protease", "thyroid", "alpha", "alfa", "angiotensin", "angiotensin ii",
+    "virus", "gaba", "ferric", "ferrous", "succinate", "tyrosine", "alanine", "aspartate", "glucose oxidase",
+    "polysorbate", "propylene glycol", "benzyl alcohol", "cholesterol", "soybean oil", "sodium chloride",
+    "interferon", "uridine", "coumarin", "castor oil", "lipid", "lipids", "hormone", "hormones", "enzyme",
+}
+# Class words in labels -> curated_pairs.tsv groups.
+FDA_CLASSES = [
+    (r"\bmao ?inhibitors?\b|\bmaois?\b|monoamine oxidase inhibitors?", "@MAOI"),
+    (r"\bnsaids?\b|non-?steroidal anti-?inflammatory", "@NSAID"),
+    (r"\bssris?\b|selective serotonin re-?uptake inhibitors?", "@SSRI"),
+    (r"\bsnris?\b|serotonin(?: and)? norepinephrine re-?uptake inhibitors?", "@SNRI"),
+    (r"tricyclic antidepressants?|\btcas\b", "@TCA"),
+    (r"\btriptans?\b", "@TRIPTAN"),
+    (r"\bopioids?\b(?! (receptor )?antagonist)|\bopiates?\b|narcotic analgesics?", "@OPIOID"),
+    (r"\bbenzodiazepines?\b", "@BENZO"),
+    (r"\banticoagulants?\b", "@ANTICOAGULANT"),
+    (r"\bantiplatelet (agents?|drugs?|medications?)", "@ANTIPLATELET"),
+    (r"organic nitrates?|nitrates? or nitric oxide donors?|nitrate therapy|long-acting nitrates?", "@NITRATE"),
+    (r"\bpde-?5 inhibitors?|phosphodiesterase(?: type)?[- ]?5 inhibitors?", "@PDE5"),
+    (r"\bace inhibitors?|angiotensin[- ]converting[- ]enzyme inhibitors?", "@ACEI"),
+    (r"angiotensin (ii )?receptor (blockers?|antagonists?)|\barbs\b", "@ARB"),
+    (r"potassium[- ]sparing diuretics?", "@K_SPARING"),
+    (r"\bbeta[- ]?(adrenergic )?blockers?|beta[- ]adrenergic (receptor )?(blocking agents?|antagonists?)", "@BETA_BLOCKER"),
+    (r"hormonal contraceptives?|oral contraceptives?|birth control pills?", "@HORMONAL_CONTRACEPTIVE"),
+]
+FDA_SALT = re.compile(
+    r"\b(hydrochloride|hcl|sodium|potassium|calcium|magnesium|sulfate|phosphate|citrate|maleate|mesylate|"
+    r"besylate|tartrate|bitartrate|succinate|fumarate|acetate|bromide|hydrobromide|hyclate|monohydrate|"
+    r"dihydrate|trihydrate|anhydrous|dipropionate|propionate|furoate|xinafoate|disodium|extended|release|"
+    r"delayed|oral|injection|tablets?|capsules?|usp)\b")
+
+
+def import_openfda(raw_dir, drugs, known, group_members):
+    """Pairs from FDA labels -> {(a, b): level} with a < b. Single-ingredient labels only."""
+    files = sorted(glob.glob(os.path.join(raw_dir, "openfda", "*.jsonl")))
+    if not files:
+        return {}, {}
+    drug_set = set(drugs)
+    # Names to look for in label text: English names only (ASCII, 4+ letters, up to 3 words).
+    names = {}
+    for n, d in known.items():
+        if d in drug_set and n.isascii() and len(n) >= 4 and n.count(" ") <= 2 and n not in FDA_STOP:
+            names[n] = d
+    for d in drugs:
+        n = norm(d)
+        if n.isascii() and len(n) >= 4 and n not in FDA_STOP:
+            names[n] = d
+    classes = [(re.compile(rx, re.I), sorted(group_members(g))) for rx, g in FDA_CLASSES]
+
+    def label_drug(generics):
+        out = set()
+        for g in generics:
+            parts = re.split(r"\s*(?:,|/|\band\b|\bwith\b|;)\s*", norm(g))
+            ds = set()
+            for p in parts:
+                p = re.sub(r"\s+", " ", FDA_SALT.sub(" ", p)).strip()
+                if not p:
+                    continue
+                d = names.get(p) or known.get(p)
+                if d is None or d not in drug_set:
+                    return None
+                ds.add(d)
+            out |= ds
+        return next(iter(out)) if len(out) == 1 else None
+
+    found = {}
+    seen = set()
+    labels = 0
+    for path in files:
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                r = json.loads(line)
+                me = label_drug(r.get("generic") or [])
+                if me is None:
+                    continue
+                for section, texts in (("di", r.get("di") or []), ("ci", r.get("ci") or [])):
+                    text = " ".join(t for t in texts if isinstance(t, str))
+                    key = (me, section, hash(text))
+                    if not text or key in seen:
+                        continue
+                    seen.add(key)
+                    labels += section == "di"
+                    for sentence in re.split(r"(?<=[.;])\s+(?=[A-Z0-9(])", text):
+                        if FDA_NEGATIVE.search(sentence):
+                            continue
+                        level = 3 if section == "ci" or FDA_MAJOR.search(sentence) else 2
+                        low = norm(sentence)
+                        words = re.sub(r"[^a-z0-9 -]", " ", low).replace("-", " ").split()
+                        hits = set()
+                        for i in range(len(words)):
+                            for k in (3, 2, 1):
+                                d = names.get(" ".join(words[i:i + k]))
+                                if d:
+                                    hits.add(d)
+                                    break
+                        if section == "di":
+                            for rx, members in classes:
+                                if rx.search(low):
+                                    hits.update(members)
+                        for other in hits:
+                            if other == me or other not in drug_set:
+                                continue
+                            k2 = (me, other) if me < other else (other, me)
+                            found[k2] = max(found.get(k2, 0), level)
+    return found, {"labels": labels}
+
+
+def curated_rules():
+    """curated_pairs.tsv -> (groups, rules, expand) where expand("@SSRI|Tramadol") -> set of names."""
+    groups, rules = {}, []
+    for row in read_tsv("curated_pairs.tsv", 4):
+        if row[0].startswith("@") and not row[2]:
+            groups[row[0]] = row[1]
+        else:
+            rules.append(row)
+
+    def expand(spec, seen=()):
+        out = set()
+        for part in spec.split("|"):
+            part = part.strip()
+            if part.startswith("@"):
+                if part not in groups or part in seen:
+                    sys.exit(f"Unknown or recursive group {part} in curated_pairs.tsv")
+                out |= expand(groups[part], seen + (part,))
+            elif part:
+                out.add(part)
+        return out
+
+    return groups, rules, expand
 
 
 def read_tsv(name, cols):
@@ -577,8 +991,12 @@ def main(raw_dir, out_path):
         es.setdefault(name, (name, []))
     drugs = sorted(set(known_drugs) | set(new_es))
     # Brands and products (INVIMA, CIMA, RxNorm): aliases on their ingredients, new ingredients if unknown.
-    drugs, product_of, product_stats = import_products(raw_dir, drugs, es)
+    drugs, product_of, product_stats, known_names = import_products(raw_dir, drugs, es, names)
     index = {d: i for i, d in enumerate(drugs)}
+    groups, rules, expand = curated_rules()
+    # FDA labels: only pairs DDInter does not already have.
+    fda, fda_stats = import_openfda(raw_dir, drugs, known_names, expand)
+    fda = {k: v for k, v in fda.items() if k not in pairs}
 
     # --- substance candidates: (drug, SUBSTANCE) -> list of (level, source, text) ---
     cand = defaultdict(list)
@@ -654,26 +1072,7 @@ def main(raw_dir, out_path):
                     continue
                 cand[(drug, sub)].append((LEVELS[level], "dosis", text))
 
-    # Curated drug-drug rules
-    groups, rules = {}, []
-    for row in read_tsv("curated_pairs.tsv", 4):
-        if row[0].startswith("@") and not row[2]:
-            groups[row[0]] = row[1]
-        else:
-            rules.append(row)
-
-    def expand(spec, seen=()):
-        out = set()
-        for part in spec.split("|"):
-            part = part.strip()
-            if part.startswith("@"):
-                if part not in groups or part in seen:
-                    sys.exit(f"Unknown or recursive group {part} in curated_pairs.tsv")
-                out |= expand(groups[part], seen + (part,))
-            elif part:
-                out.add(part)
-        return out
-
+    # Curated drug-drug rules (parsed above by curated_rules)
     curated_pairs = {}
     unknown_pairs = set()
     for a_spec, b_spec, level, text in rules:
@@ -714,9 +1113,25 @@ def main(raw_dir, out_path):
             items.append(b36(ib - prev) + LEVEL_CHAR[lvl])
             prev = ib
         lines.append(f"P\t{b36(ia)}\t{''.join(items)}")
-    filled = 0
+    fda_by_a = defaultdict(list)
+    for (a, b), lvl in fda.items():
+        ia, ib = sorted((index[a], index[b]))
+        fda_by_a[ia].append((ib, lvl))
+    for ia in sorted(fda_by_a):
+        items, prev = [], ia
+        for ib, lvl in sorted(fda_by_a[ia]):
+            items.append(b36(ib - prev) + LEVEL_CHAR[lvl])
+            prev = ib
+        lines.append(f"F\t{b36(ia)}\t{''.join(items)}")
+    filled = 0  # curated pairs neither DDInter nor the FDA labels have
     for (a, b), (lvl, text) in sorted(curated_pairs.items()):
         dd = pairs.get((a, b))
+        if dd is None and (a, b) in fda:
+            # The hand-reviewed rule keeps its level: the FDA level is only a keyword estimate.
+            ia, ib = sorted((index[a], index[b]))
+            lines.append("\t".join(["Q", str(ia), str(ib), LEVEL_CHAR[lvl], "dosis,openfda",
+                                    f"{text} · La ficha técnica de la FDA también la menciona."]))
+            continue
         if dd is None:
             filled += 1
         final = max(lvl, dd or 0)
@@ -740,6 +1155,7 @@ def main(raw_dir, out_path):
         f.write("\n".join(lines) + "\n")
 
     print(f"products: {product_stats}")
+    print(f"openfda: {fda_stats} new_pairs={len(fda)} major={sum(1 for v in fda.values() if v == 3)}")
     print(f"spanish names: official={len(display)} new_without_pairs={len(new_es)} "
           f"with_spanish={sum(1 for d in drugs if es.get(d, ('',))[0])}")
     print(f"drugs={len(drugs)} pairs={len(pairs)} curated_pairs={len(curated_pairs)} (new={filled}) "

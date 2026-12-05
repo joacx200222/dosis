@@ -8,8 +8,10 @@
 > **EN:** Personal medication journal for Android (phone + tablet), Wear OS and the web, built with
 > Kotlin Multiplatform. Before logging a dose it warns about interactions with everything in your
 > cabinet and, always, with alcohol, tobacco, 25 recreational drugs, foods and supplements. Medicine
-> search covers ~7,700 active ingredients and ~20,000 brands built from DDInter, TripSit, CIMA,
-> INVIMA and RxNorm. Reminders use exact alarms, a full-screen "strong" alert and 30-minute follow-ups.
+> search covers ~8,700 active ingredients and ~42,600 brands built from DDInter, FDA labels (openFDA),
+> TripSit, DIGEMID (Peru), CIMA, INVIMA and RxNorm. Reminders use exact alarms, a full-screen "strong" alert and
+> 30-minute follow-ups. Phone and watch sync over the Wear Data Layer; the watch has a tile and a
+> complication with the next dose; the journal exports to PDF.
 
 Diario personal de medicinas para **Android (celular y tableta)**, **Wear OS** y **web**.
 Un solo núcleo en Kotlin Multiplatform; cada plataforma tiene su propia interfaz.
@@ -17,7 +19,7 @@ Un solo núcleo en Kotlin Multiplatform; cada plataforma tiene su propia interfa
 ```mermaid
 flowchart LR
   subgraph tools[tools/ · Python]
-    S[(DDInter · TripSit<br/>CIMA · INVIMA · RxNorm)] --> B[build_interactions.py] --> T[interactions.tsv]
+    S[(DDInter · openFDA · TripSit<br/>DIGEMID · CIMA · INVIMA · RxNorm)] --> B[build_interactions.py] --> T[interactions.tsv]
   end
   subgraph shared[shared · Kotlin Multiplatform]
     P[Parser + DrugLexicon] --> E[InteractionEngine]
@@ -26,9 +28,11 @@ flowchart LR
   end
   T --> P
   shared --> A[Android<br/>celular + tableta]
-  shared --> W[Wear OS]
-  shared --> X[Web · Wasm]
+  shared --> W[Wear OS<br/>tile + complicación]
+  shared --> X[Web · Wasm<br/>IndexedDB]
   A -->|AlarmManager| N[Recordatorios]
+  A <-->|Wear Data Layer| W
+  A -->|PdfDocument| F[PDF]
 ```
 
 ## Estructura
@@ -39,15 +43,17 @@ shared/      Núcleo común (Android, JVM y Wasm)
   interactions/  InteractionEngine + reglas de avisos
   schedule/      Cálculo de horarios y próxima toma
   search/        Sugerencias de "¿Qué tomaste?" (sin importar acentos)
-  journal/       Estado del diario (registrar, botiquín, notas)
+  journal/       Estado del diario (registrar, botiquín, notas, ajustes) y fusión entre dispositivos
+  export/        Informe para el médico (Android lo dibuja en PDF; la web lo imprime)
   ui/            Paleta risograph compartida
   data/          Carga del archivo de interacciones y nombres en español/marcas (DrugLexicon)
   demo/          Diario de ejemplo de los mockups
+sync/        Sincronización teléfono ↔ reloj (Wear Data Layer), compartida por las dos apps
 androidApp/  Celular + tableta (Jetpack Compose, diseño adaptable a partir de 600 dp)
-wearApp/     Reloj (Compose for Wear OS, Material 3)
-webApp/      Web (Compose Multiplatform → WebAssembly)
-tools/       Script que arma los datos + tablas curadas (editables)
-data/generated/interactions.tsv   Archivo que va dentro de las 3 apps (~1.9 MB; no se publica, ver data/README.md y NOTICE.md)
+wearApp/     Reloj (Compose for Wear OS, Material 3) + tile + complicación
+webApp/      Web (Compose Multiplatform → WebAssembly), diario guardado en IndexedDB
+tools/       Scripts que descargan y arman los datos + tablas curadas (editables)
+data/generated/interactions.tsv   Archivo que va dentro de las 3 apps (~2.4 MB; no se publica, ver data/README.md y NOTICE.md)
 ```
 
 ## Datos de interacciones
@@ -55,22 +61,25 @@ data/generated/interactions.tsv   Archivo que va dentro de las 3 apps (~1.9 MB; 
 | Fuente | Qué aporta |
 |---|---|
 | **DDInter 2.0** (CSV, CC BY-NC-SA 4.0) | 160 mil pares medicamento–medicamento y 1,944 medicinas. También aporta alcohol (etanol), cafeína, nicotina, poppers, ketamina, GHB, óxido nitroso y hierbas, porque DDInter las trata como medicamentos. |
+| **Fichas técnicas de la FDA** (openFDA, dominio público) | ~11 mil pares que las descargas de DDInter no traen (corazón, sistema nervioso, antibióticos…). Salen de la sección "Drug interactions" de las fichas de un solo principio activo: grave si la frase dice contraindicado, evitar, fatal, síndrome serotoninérgico, etc.; si no, moderada. Las frases que dicen que *no* hay interacción se descartan. Solo llenan huecos: si DDInter o la tabla propia tienen el par, mandan ellos. |
 | **TripSit** (`combos.json`) | Combinaciones con drogas: MDMA, LSD, hongos, DMT, ketamina, GHB, 2C-x, NBOMe, opioides, benzodiacepinas, etc. Se cruzan con grupos de medicamentos (ISRS, IMAO, opioides, litio…) definidos en `tools/tripsit_classes.tsv`. |
 | `tools/curated.tsv` | Tabla propia: toronja, lácteos, cafeína, tabaco, ayahuasca, poppers, San Pedro y suplementos. |
 | `tools/curated_pairs.tsv` | Reglas entre grupos de medicamentos. Hacen falta porque las descargas públicas de DDInter solo traen los grupos ATC A, B, D, H, L, P, R y V, y faltan pares como sertralina + tramadol o sildenafilo + nitratos. |
 | **CIMA (AEMPS, España)** | Lista ATC oficial con los nombres en español de los principios activos. Le pone nombre en español a ~1,300 medicinas de DDInter, suma ~2,300 medicinas que DDInter no trae (sin pares de interacción; salen como "al menos moderada") y registra las combinaciones (p. ej. "Valsartan, amlodipino e hidroclorotiazida") como un solo producto. |
+| **DIGEMID (Perú)** | Registro sanitario completo (75,010 registros: vigentes, vencidos, cancelados y en reinscripción) con sus principios activos y código ATC, entregado por DIGEMID por solicitud de acceso a la información pública. Tiene prioridad sobre las demás fuentes de marcas. No se descarga solo: va a mano en `tools/raw/digemid/` (ver data/README.md). |
 | **INVIMA (Colombia, datos.gov.co)** | Registro de medicamentos (vigentes, en renovación, vencidos y otros estados) con su principio activo y código ATC: la mayor fuente de marcas latinoamericanas. |
 | **CIMA productos (España)** | 25,521 medicamentos autorizados con su principio activo. |
-| **RxNorm (EE. UU., contenido prescribible, sin licencia)** | Principios activos y marcas de EE. UU. con sus ingredientes. |
-| `tools/aliases_es.tsv` | Nombres y marcas de Perú y Latinoamérica escritos a mano (Apronax, Panadol, Augmentin, Buscapina Compositum…). Tienen prioridad sobre CIMA. |
+| **RxNorm (EE. UU., contenido prescribible, sin licencia)** | Principios activos y marcas de EE. UU. con sus ingredientes. Los nombres de EE. UU. (aspirin, albuterol, rifampin…) se unen a la medicina de DDInter (ácido acetilsalicílico, salbutamol, rifampicina…) para que sus marcas tengan avisos. |
+| `tools/aliases_es.tsv` | Nombres y marcas escritos a mano (Apronax, Panadol, Augmentin, Buscapina Compositum…) y sinónimos peruanos (noradrenalina, anfebutamona…). Tienen prioridad sobre CIMA. |
 
 "Ten en cuenta siempre" muestra **31 cosas** en cada medicina: alcohol, tabaco, 25 drogas, toronja, lácteos, cafeína y suplementos. Cada una aparece como mínimo en nivel moderado. Las que no tienen datos se juntan en una sola línea por grupo, para que la lista no sea eterna.
 
-En total la búsqueda tiene **7,684 principios activos y 20,700 marcas o productos** (4,806 de ellos combinaciones, que se registran como un solo producto con todos sus ingredientes). Los genéricos ("Ibuprofeno Cinfa 400 mg") cuentan como el propio principio activo, no como marca; los extractos para pruebas de alergia de RxNorm se dejan fuera. DIGEMID (Perú) no publica su registro como datos abiertos, así que las marcas peruanas se agregan a mano en `aliases_es.tsv`.
+En total la búsqueda tiene **~8,700 principios activos y 42,642 marcas o productos** (11,839 de ellos combinaciones, que se registran como un solo producto con todos sus ingredientes). Los genéricos ("Ibuprofeno Cinfa 400 mg") cuentan como el propio principio activo, no como marca; los extractos para pruebas de alergia de RxNorm se dejan fuera. Las sales se unen a su medicina ("diclofenaco de sodio", "fosfato sódico de dexametasona", "resinato de codeína" → diclofenaco, dexametasona, codeína), para que sus marcas tengan avisos.
 
-Para regenerar los datos, descarga los CSV de DDInter, `combos.json`, las páginas de CIMA (ATC y productos), INVIMA y RxNorm (los enlaces están en `tools/build_interactions.py`) en `tools/raw/` y corre:
+Para regenerar los datos (unos 2 GB de descarga, sobre todo las fichas de la FDA; quedan ~550 MB en `tools/raw/`):
 
 ```bash
+python -I tools/fetch_raw.py                  # descarga todo en tools/raw/ (se puede reanudar)
 python -I tools/build_interactions.py tools/raw data/generated/interactions.tsv
 ```
 
@@ -80,6 +89,13 @@ python -I tools/build_interactions.py tools/raw data/generated/interactions.tsv
 2. **Ten en cuenta siempre:** alcohol, cannabis, cocaína, tabaco, toronja, lácteos, cafeína y suplementos aparecen *siempre*, con nivel mínimo **moderada**.
 3. **Sin datos:** igual se muestran como moderadas, con el texto "Sin datos específicos… por precaución". Una lista vacía nunca debe parecer "seguro".
 4. Los avisos salen **antes de confirmar** el registro, en todas las plataformas. El historial no muestra avisos.
+
+## Sincronización con el reloj
+
+- El teléfono y el reloj guardan cada uno su copia del diario (`files/journal.json`), así el reloj funciona sin el teléfono cerca.
+- Cuando están conectados, cada uno publica su diario completo en el Wear Data Layer (`/journal`, como Asset, sin límite de tamaño) y fusiona el del otro: se juntan todas las tomas y, si una medicina cambió en los dos, gana la copia más reciente (`updatedAt`). Fusionar dos veces no cambia nada, así que las copias convergen y se quedan quietas.
+- **Tile** del reloj: la próxima toma, cuántas tomaste hoy y un botón **Registrar**. **Complicación** para cualquier esfera: la hora de la próxima toma (corta) o la medicina y la hora (larga).
+- Las dos apps tienen que estar firmadas con la misma clave (en depuración, la de esta máquina).
 
 ## Recordatorios (Android)
 
@@ -111,23 +127,23 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario | ✅ con 30 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 43 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
-| Diario guardado en el teléfono (JSON) | ✅ |
-| Datos reales: DDInter + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
-| Android: Hoy, registro con avisos antes de confirmar, Historial, Botiquín, diseño para tableta | ✅ base |
-| Wear OS: registrar desde recientes, avisos cortos, Hoy | ✅ base |
-| Web: Historial (sin avisos), registro con avisos, Botiquín | ✅ base |
+| Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
+| Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
+| Android: Hoy, registro con avisos antes de confirmar, Historial, Botiquín, Ajustes, bienvenida, diseño para tableta | ✅ |
+| Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
+| Exportar PDF (botiquín, cumplimiento, tomas con notas, interacciones) | ✅ celular (PDF) y web (imprimir) |
+| Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S23 + Watch4 |
+| Wear OS: registrar desde recientes, avisos cortos, Hoy, tile y complicación con la próxima toma | ✅ |
+| Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |
 
 ## Próximos pasos
 
-1. **Completar pares que faltan:** sumar el texto de interacciones de las etiquetas de openFDA para los grupos ATC que DDInter no publica (C, N, J, G, M, S). Ampliar `aliases_es.tsv`.
-2. **Persistencia en el reloj y la web:** el teléfono ya guarda en JSON; falta IndexedDB en la web y el guardado en el reloj (junto con el Data Layer).
-3. **Recordatorios en el reloj:** tile y complicación con la próxima toma (las notificaciones ya llegan desde el teléfono).
-4. **Reloj 24/7:** Wear Data Layer entre el S23 y el Watch4; tile y complicaciones.
-5. **Nube:** Supabase gratis, con cifrado de extremo a extremo (clave secreta), sincronizando al abrir la app.
-6. **Pantallas que faltan:** apariencia de la pastilla, nota con S Pen, exportar PDF, ajustes, bienvenida y desbloqueo.
-7. **Diseño:** incluir la tipografía grotesca definitiva y unificar la interfaz de Android y la web en un módulo de Compose Multiplatform.
-8. **Fase 2:** compartir la lista con Health Connect (API experimental, Android 16).
+1. **Probar en los equipos:** sincronización S23 ↔ Watch4, tile y complicación.
+2. **Nube:** Supabase gratis, con cifrado de extremo a extremo (clave secreta), sincronizando al abrir la app (también uniría la web con el teléfono).
+3. **Pantallas que faltan:** nota con S Pen y desbloqueo.
+4. **Diseño:** incluir la tipografía grotesca definitiva y unificar la interfaz de Android y la web en un módulo de Compose Multiplatform.
+5. **Fase 2:** compartir la lista con Health Connect (API experimental, Android 16).
 
 **Aviso:** dosis no reemplaza a un médico ni a un farmacéutico.
