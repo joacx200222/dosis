@@ -1,6 +1,18 @@
 package app.dosis.android.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import kotlinx.datetime.atTime
+import kotlinx.datetime.LocalTime
+import app.dosis.core.model.Dose
+import app.dosis.android.ui.components.pillOutline
+import app.dosis.android.ui.components.PrimaryButton
+import app.dosis.android.ui.components.LabeledField
+import androidx.compose.material3.rememberTimePickerState
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
@@ -40,53 +51,108 @@ import app.dosis.core.model.Medicine
 import app.dosis.core.time.hhmm
 import app.dosis.core.time.nowLocal
 
-/** Warnings are shown BEFORE confirming, on every platform. */
+/**
+ * Figma "Registrar toma" → "Un momento para ti.": you log first, then see what the data says about
+ * mixing it with your cabinet and, always, alcohol, tobacco, drugs, foods and supplements. A note
+ * ("¿Cómo te sentiste?") can be added right there.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LogDoseSheet(journal: Journal, medicine: Medicine, onDismiss: () -> Unit) {
     val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val at = remember { nowLocal() }
+    var at by remember { mutableStateOf(nowLocal()) }
+    var amount by remember { mutableStateOf("") }
     var addToCabinet by remember { mutableStateOf(true) }
+    var pickTime by remember { mutableStateOf(false) }
+    var logged by remember { mutableStateOf<Dose?>(null) }
+    var noting by remember { mutableStateOf(false) }
     val data by journal.interactionData.collectAsState()
-    val report = remember(medicine, data) { journal.preview(medicine) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Ink.Paper) {
-        Column(
-            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 32.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Pill(medicine.appearance, height = 28.dp)
-                Spacer(Modifier.width(12.dp))
-                Column {
+        Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
+            val dose = logged
+            if (dose == null) {
+                Text("Cada toma cuenta.", style = MaterialTheme.typography.headlineLarge)
+                Row(Modifier.padding(vertical = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Pill(medicine.appearance, height = 32.dp)
+                    Spacer(Modifier.width(12.dp))
                     Text(medicine.displayName, style = MaterialTheme.typography.headlineMedium)
-                    Text("Ahora · ${at.hhmm()}", style = MaterialTheme.typography.bodySmall, color = Ink.Muted)
                 }
-            }
-
-            if (!medicine.inCabinet) {
-                Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("Agregar a mi botiquín", modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = addToCabinet,
-                        onCheckedChange = { addToCabinet = it },
-                        colors = SwitchDefaults.colors(checkedTrackColor = Ink.Pink),
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    LabeledField("Cantidad", amount, { amount = it }, Modifier.weight(1f), placeholder = "1 tableta")
+                    Column(Modifier.weight(1f)) {
+                        Text("HORA", style = MaterialTheme.typography.labelSmall, color = Ink.Blue, modifier = Modifier.padding(bottom = 6.dp))
+                        Box(
+                            Modifier.fillMaxWidth().height(56.dp).then(pillOutline()).clickable { pickTime = true }.padding(horizontal = 18.dp),
+                            contentAlignment = Alignment.CenterStart,
+                        ) { Text(if (at.date == nowLocal().date) "Hoy · ${at.hhmm()}" else at.hhmm(), style = MaterialTheme.typography.bodyLarge) }
+                    }
+                }
+                if (!medicine.inCabinet) {
+                    Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Agregar a mi botiquín")
+                            Text("Guardar para encontrarla fácilmente", style = MaterialTheme.typography.bodySmall, color = Ink.Muted)
+                        }
+                        Switch(
+                            checked = addToCabinet,
+                            onCheckedChange = { addToCabinet = it },
+                            colors = SwitchDefaults.colors(checkedTrackColor = Ink.Pink),
+                        )
+                    }
+                }
+                Text(
+                    "Después de registrar, verás la información disponible sobre interacciones.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Ink.Muted,
+                    modifier = Modifier.padding(top = 20.dp, bottom = 24.dp),
+                )
+                PrimaryButton("Registrar", onClick = {
+                    logged = journal.logDose(
+                        medicine, at,
+                        addToCabinet = addToCabinet || medicine.inCabinet,
+                        amount = amount.trim().ifEmpty { null },
                     )
+                })
+            } else {
+                val saved = journal.state.value.medicines[dose.medicineId] ?: medicine
+                Text(
+                    "${saved.displayName} registrado · ${dose.at.hhmm()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Ink.Blue,
+                )
+                Text("Un momento para ti.", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 4.dp))
+                InteractionSections(remember(saved, data) { journal.preview(saved) })
+                Spacer(Modifier.height(24.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    OutlinedButton(onClick = { noting = true }, modifier = Modifier.weight(1f).height(54.dp)) { Text("Añadir nota") }
+                    PrimaryButton("Listo", onClick = onDismiss, modifier = Modifier.weight(1f))
                 }
             }
+        }
+    }
 
-            InteractionSections(report)
-
-            Spacer(Modifier.height(24.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancelar") }
-                Button(
-                    onClick = {
-                        journal.logDose(medicine, at, addToCabinet = addToCabinet || medicine.inCabinet)
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(1f),
-                ) { Text("Registrar igual") }
-            }
+    if (pickTime) {
+        val picker = rememberTimePickerState(at.hour, at.minute, is24Hour = true)
+        AlertDialog(
+            onDismissRequest = { pickTime = false },
+            containerColor = Ink.Paper,
+            confirmButton = {
+                TextButton(onClick = { at = at.date.atTime(LocalTime(picker.hour, picker.minute)); pickTime = false }) { Text("Listo") }
+            },
+            dismissButton = { TextButton(onClick = { pickTime = false }) { Text("Cancelar") } },
+            text = { Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { TimePicker(picker) } },
+        )
+    }
+    logged?.let { dose ->
+        if (noting) {
+            NoteSheet(
+                medicine = medicine,
+                dose = dose,
+                initial = null,
+                onSave = { note -> note?.let { journal.addNote(dose.id, it) }; noting = false; onDismiss() },
+                onDismiss = { noting = false },
+            )
         }
     }
 }

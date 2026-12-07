@@ -124,7 +124,7 @@ class Journal(
     /** Bundled interaction data; null while loading. Re-run [preview] when it changes. */
     val interactionData: StateFlow<InteractionData?> get() = engine.data
 
-    /** Interaction preview shown BEFORE confirming a dose or adding to the cabinet. */
+    /** What to keep in mind about [medicine]: shown right after logging it, and in its ficha. */
     fun preview(medicine: Medicine): InteractionReport = engine.check(medicine, _state.value.cabinet)
 
     /**

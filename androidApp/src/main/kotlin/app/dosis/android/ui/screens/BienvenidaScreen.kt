@@ -66,7 +66,7 @@ fun BienvenidaScreen(journal: Journal) {
                     Text("Tu diario de medicinas.", style = MaterialTheme.typography.headlineMedium)
                     Spacer(Modifier.height(24.dp))
                     Point("Registra lo que tomas", "Escribe el nombre o la marca, como Apronax o paracetamol 500. No tienes que registrar nada antes.")
-                    Point("Avisos antes de registrar", "Revisa tu botiquín y, siempre, el alcohol, el tabaco, las drogas, algunas comidas y los suplementos.")
+                    Point("Avisos al registrar", "Revisa tu botiquín y, siempre, el alcohol, el tabaco, las drogas, algunas comidas y los suplementos.")
                     Point("Recordatorios", "Suaves o fuertes, con alarma a pantalla completa. Lo que registras se ve también en tu reloj.")
                 }
                 1 -> {

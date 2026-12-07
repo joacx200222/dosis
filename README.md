@@ -88,7 +88,7 @@ python -I tools/build_interactions.py tools/raw data/generated/interactions.tsv
 1. **Con tu botiquín:** la medicina se compara con *todas* las del botiquín, sin importar cuándo las tomaste. Se mantiene la gravedad real.
 2. **Ten en cuenta siempre:** alcohol, cannabis, cocaína, tabaco, toronja, lácteos, cafeína y suplementos aparecen *siempre*, con nivel mínimo **moderada**.
 3. **Sin datos:** igual se muestran como moderadas, con el texto "Sin datos específicos… por precaución". Una lista vacía nunca debe parecer "seguro".
-4. Los avisos salen **antes de confirmar** el registro, en todas las plataformas. El historial no muestra avisos.
+4. Los avisos salen **justo después de registrar** la toma ("Un momento para ti."), en todas las plataformas, con la opción de añadir una nota. El historial no muestra avisos.
 
 ## Sincronización con el reloj
 
@@ -131,7 +131,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
-| Android: Hoy, registro con avisos antes de confirmar, Historial, Botiquín, Ajustes, bienvenida, diseño para tableta | ✅ |
+| Android: Hoy, registro con avisos después de registrar, Historial, Botiquín, Ajustes, bienvenida, diseño para tableta | ✅ |
 | Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
 | Exportar PDF (botiquín, cumplimiento, tomas con notas, interacciones) | ✅ celular (PDF) y web (imprimir) |
 | Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |

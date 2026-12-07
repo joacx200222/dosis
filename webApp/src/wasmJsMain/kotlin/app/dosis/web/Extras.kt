@@ -228,7 +228,7 @@ fun WelcomeWeb(journal: Journal, engine: InteractionEngine) {
             Text("Tu diario de medicinas.", fontSize = 26.sp, fontWeight = FontWeight.Black)
             Spacer(Modifier.height(20.dp))
             Text(
-                "Registra lo que tomas y, antes de confirmar, mira cómo se combina con tu botiquín y, siempre, " +
+                "Registra lo que tomas y, al registrarlo, mira cómo se combina con tu botiquín y, siempre, " +
                     "con el alcohol, el tabaco, las drogas, algunas comidas y los suplementos.",
                 fontSize = 16.sp,
             )

@@ -3,6 +3,9 @@
 package app.dosis.web
 
 import androidx.compose.foundation.background
+import kotlinx.datetime.LocalDateTime
+import app.dosis.core.time.parseHhmm
+import app.dosis.core.model.DoseNote
 import kotlinx.coroutines.delay
 import app.dosis.core.model.Dose
 import androidx.compose.runtime.LaunchedEffect
@@ -401,21 +404,28 @@ private fun Botiquin(journal: Journal, state: JournalState) {
     }
 }
 
-/** Warnings shown BEFORE confirming, same rule as phone and tablet. */
+/** "Cada toma cuenta." → "Un momento para ti.": log first, then the warnings and an optional note. */
 @Composable
 private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medicine?, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(initial) }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(
-            Modifier.fillMaxWidth(0.92f).widthIn(max = 760.dp).background(Color.White, RoundedCornerShape(24.dp)).padding(32.dp)
-                .verticalScroll(rememberScrollState()),
-        ) {
-            Text("¿Qué tomaste?", fontSize = 30.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.height(16.dp))
-            val med = picked
-            if (med == null) {
-                OutlinedTextField(query, { query = it }, placeholder = { Text("Busca una medicina") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    var amount by remember { mutableStateOf("") }
+    var time by remember { mutableStateOf(nowLocal().hhmm()) }
+    var addToCabinet by remember { mutableStateOf(true) }
+    var logged by remember { mutableStateOf<Dose?>(null) }
+    var noting by remember { mutableStateOf(false) }
+    var chips by remember { mutableStateOf(emptySet<String>()) }
+    var text by remember { mutableStateOf("") }
+    var mood by remember { mutableStateOf<Int?>(null) }
+
+    WebModal(onClose) {
+        val med = picked
+        val dose = logged
+        when {
+            med == null -> {
+                Text("Cada toma cuenta.", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+                Spacer(Modifier.height(16.dp))
+                WebField("¿Qué tomaste?", query, { query = it }, placeholder = "Busca una medicina")
                 journal.suggest(query).forEach { m ->
                     Text(m.displayName, modifier = Modifier.fillMaxWidth().clickable { picked = m }.padding(vertical = 10.dp))
                 }
@@ -423,15 +433,68 @@ private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medic
                     Text("+ Registrar \"${query.trim()}\" como nueva medicina", color = Blue,
                         modifier = Modifier.clickable { picked = journal.resolve(query) }.padding(vertical = 10.dp))
                 }
-            } else {
-                Text(med.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+            }
+            dose == null -> {
+                Text("Cada toma cuenta.", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+                Row(Modifier.padding(vertical = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    WebPill(med.appearance, height = 30.dp)
+                    Text(med.displayName, fontSize = 22.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    WebField("Cantidad", amount, { amount = it }, Modifier.weight(1f), "1 tableta")
+                    WebField("Hora", time, { time = it }, Modifier.weight(1f), "13:30")
+                }
+                if (!med.inCabinet) {
+                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Chip("Agregar a mi botiquín", addToCabinet) { addToCabinet = !addToCabinet }
+                    }
+                }
+                Text("Después de registrar, verás la información disponible sobre interacciones.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+                val clock = parseHhmm(time)
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = {
+                            val now = nowLocal()
+                            logged = journal.logDose(
+                                med, LocalDateTime(now.date, clock!!),
+                                addToCabinet = addToCabinet || med.inCabinet,
+                                amount = amount.trim().ifEmpty { null },
+                            )
+                        },
+                        enabled = clock != null,
+                    ) { Text("Registrar") }
+                    OutlinedButton(onClick = onClose) { Text("Cancelar") }
+                }
+            }
+            !noting -> {
+                val saved = state.medicines[dose.medicineId] ?: med
+                Text("${saved.displayName} registrado · ${dose.at.hhmm()}", color = Blue, fontSize = 13.sp)
+                Text("Un momento para ti.", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
                 val data by journal.interactionData.collectAsState()
-                Warnings(remember(med, data) { journal.preview(med) })
+                Warnings(remember(saved, data) { journal.preview(saved) })
                 Spacer(Modifier.height(20.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    OutlinedButton(onClick = onClose) { Text("Cancelar") }
-                    Button(onClick = { journal.logDose(med, nowLocal(), addToCabinet = true); onClose() }) { Text("Registrar igual") }
+                    OutlinedButton(onClick = { noting = true }) { Text("Añadir nota") }
+                    Button(onClick = onClose) { Text("Listo") }
                 }
+            }
+            else -> {
+                Text("¿Cómo te sentiste?", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+                Label("Una pista, si te sirve")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    WebNoteHints.take(4).forEach { h -> Chip(h, h in chips) { chips = if (h in chips) chips - h else chips + h } }
+                }
+                WebField("Con tus palabras", text, { text = it.take(500) }, Modifier.padding(top = 12.dp))
+                Label("¿Cómo estás ahora? (1 muy mal · 5 muy bien)")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    (1..5).forEach { n -> Chip("$n", mood == n) { mood = if (mood == n) null else n } }
+                }
+                Spacer(Modifier.height(20.dp))
+                Button(onClick = {
+                    val note = DoseNote(chips, text.trim().ifEmpty { null }, mood)
+                    if (note.chips.isNotEmpty() || note.text != null || note.mood != null) journal.addNote(dose.id, note)
+                    onClose()
+                }) { Text("Guardar nota") }
             }
         }
     }
