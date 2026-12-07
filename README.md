@@ -127,7 +127,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 55 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 58 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
@@ -135,6 +135,8 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 | Constancia por medicina (7, 30 o 90 días) e Historial por mes o semana | ✅ celular, tableta y web |
 | Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
 | Exportar PDF (botiquín, cumplimiento, tomas con o sin notas, interacciones) con vista previa y fechas Desde/Hasta | ✅ celular (PDF) y web (imprimir) |
+| Clave secreta con código de recuperación y copia en Block Store; cifrado AES-GCM del diario | ✅ celular (la subida espera el proyecto de Supabase) |
+| Bloqueo opcional: huella o clave del teléfono; clave propia en la web | ✅ apagado por defecto |
 | Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |
 | Wear OS: registrar desde recientes o por voz, avisos cortos, Hoy, tile, complicación con la próxima toma o anillo "2/3", recordatorios propios con Posponer 10 min | ✅ |
 | Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |
@@ -142,7 +144,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 ## Próximos pasos
 
 1. **Probar en los equipos:** sincronización S24 ↔ Watch4, tile y complicación.
-2. **Nube:** Supabase gratis, con cifrado de extremo a extremo (clave secreta), sincronizando al abrir la app (también uniría la web con el teléfono).
+2. **Nube:** las claves ya están listas (clave secreta, código de recuperación, Block Store). Falta crear el proyecto de Supabase, poner `SUPABASE_URL` y `SUPABASE_ANON_KEY` en `local.properties` y conectar la subida y la bajada cifradas (también unirá la web con el teléfono). Antes de publicarla, consultar a un abogado por la Ley 29733 de datos personales.
 3. **Pantallas que faltan:** nota con S Pen y desbloqueo.
 4. **Diseño:** incluir la tipografía grotesca definitiva y unificar la interfaz de Android y la web en un módulo de Compose Multiplatform.
 5. **Fase 2:** compartir la lista con Health Connect (API experimental, Android 16).

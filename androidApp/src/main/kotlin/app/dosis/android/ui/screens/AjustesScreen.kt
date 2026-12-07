@@ -181,6 +181,8 @@ fun AjustesScreen(journal: Journal, state: JournalState, modifier: Modifier = Mo
             ReportPreview(r, onSave = { createPdf.launch("dosis-${range?.second ?: nowLocal().date}.pdf") }, onDismiss = { preview = null })
         }
 
+        CloudSection()
+
         SectionLabel("Reloj")
         Text(
             "El diario se sincroniza solo con tu reloj Wear OS cuando están conectados. " +

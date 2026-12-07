@@ -100,6 +100,7 @@ fun main() {
     val journal = Journal(engine) { JournalCodec.newId() }
     val loaded = mutableStateOf(false)
     val inter = mutableStateOf<FontFamily?>(null)
+    val locked = mutableStateOf(WebLock.isSet())
     MainScope().launch {
         // Bundled DDInter + FDA + TripSit + dosis tables, served next to index.html.
         val response = window.fetch("interactions.tsv").await<Response>()
@@ -122,6 +123,8 @@ fun main() {
         ) {
             if (!loaded.value) {
                 Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { Text("Cargando…", color = Muted) }
+            } else if (locked.value) {
+                WebLockScreen(onUnlocked = { locked.value = false })
             } else {
                 WebApp(journal, engine)
             }

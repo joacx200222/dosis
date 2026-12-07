@@ -15,6 +15,8 @@ wearProtolayout = "1.2.1"
 wearComplications = "1.2.1"
 concurrentFutures = "1.2.0"
 wearPhoneInteractions = "1.1.0"
+biometric = "1.1.0"
+blockstore = "16.4.0"
 
 compileSdk = "36"
 minSdkPhone = "26"
@@ -43,6 +45,8 @@ wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.r
 wear-protolayout-expression = { module = "androidx.wear.protolayout:protolayout-expression", version.ref = "wearProtolayout" }
 wear-complications-data-source = { module = "androidx.wear.watchface:watchface-complications-data-source-ktx", version.ref = "wearComplications" }
 concurrent-futures = { module = "androidx.concurrent:concurrent-futures", version.ref = "concurrentFutures" }
+androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
+play-services-blockstore = { module = "com.google.android.gms:play-services-auth-blockstore", version.ref = "blockstore" }
 play-services-wearable = { module = "com.google.android.gms:play-services-wearable", version.ref = "playServicesWearable" }
 
 [plugins]

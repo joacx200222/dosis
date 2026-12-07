@@ -346,6 +346,15 @@ fun AjustesWeb(journal: Journal, engine: InteractionEngine, state: JournalState)
         }
         if (printFailed) Text("El navegador no dejó abrir la impresión.", color = Pink, fontSize = 13.sp)
 
+        SectionTitle("Nube")
+        Text(
+            "La copia cifrada en la nube llega pronto: unirá esta web con tu teléfono. Tu clave secreta cifrará todo antes de salir del equipo, y si la olvidas, podrás recuperarla con tu código de recuperación.",
+            color = Muted, fontSize = 13.sp,
+        )
+
+        SectionTitle("Bloqueo")
+        WebLockSettings()
+
         SectionTitle("Tus datos")
         Text(
             "Se guardan solo en este navegador (IndexedDB). Si borras los datos del sitio, se pierden.",
