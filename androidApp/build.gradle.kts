@@ -30,6 +30,8 @@ android {
     buildFeatures { compose = true }
     // The interaction file built by tools/build_interactions.py, shipped as assets/interactions.tsv.
     sourceSets["main"].assets.srcDir(rootProject.file("data/generated"))
+    // Inter, shared with the web app (tools/make_fonts.py).
+    sourceSets["main"].res.srcDir(rootProject.file("fonts/res"))
 }
 
 dependencies {

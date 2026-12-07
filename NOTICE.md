@@ -16,5 +16,12 @@ construye localmente con `tools/build_interactions.py` a partir de estas fuentes
 | [INVIMA – datos.gov.co](https://www.datos.gov.co/) | Código Único de Medicamentos (Colombia) | Datos abiertos del Gobierno de Colombia |
 | [RxNorm – NLM](https://www.nlm.nih.gov/research/umls/rxnorm/) | Contenido prescribible (sin licencia UMLS) | Dominio público / sin licencia requerida para este subconjunto |
 
+## Tipografía e íconos
+
+| Recurso | Uso | Licencia |
+|---|---|---|
+| [Inter](https://rsms.me/inter/) (Rasmus Andersson) | Tipografía de la app Android y la web; pesos estáticos recortados en `fonts/res/font` con `tools/make_fonts.py` | SIL Open Font License 1.1 (`fonts/OFL.txt`) |
+| [Lucide](https://lucide.dev/) | Íconos de navegación (sun, calendar-days, pill, settings-2, arrow-left) en `LucideIcons.kt` | ISC |
+
 **Aviso:** dosis es un diario personal y no reemplaza a un médico ni a un farmacéutico. Los avisos
 de interacción son una referencia general y pueden estar incompletos.

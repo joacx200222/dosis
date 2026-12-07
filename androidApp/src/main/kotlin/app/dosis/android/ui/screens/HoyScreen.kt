@@ -1,6 +1,12 @@
 package app.dosis.android.ui.screens
 
 import androidx.compose.foundation.clickable
+import app.dosis.android.ui.theme.NavIcons
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -40,7 +46,13 @@ import app.dosis.core.time.longSpanishDate
 import app.dosis.core.time.nowLocal
 
 @Composable
-fun HoyScreen(journal: Journal, state: JournalState, twoPane: Boolean, modifier: Modifier = Modifier) {
+fun HoyScreen(
+    journal: Journal,
+    state: JournalState,
+    twoPane: Boolean,
+    onOpenSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var pending by remember { mutableStateOf<Medicine?>(null) }
 
     if (twoPane) {
@@ -50,7 +62,7 @@ fun HoyScreen(journal: Journal, state: JournalState, twoPane: Boolean, modifier:
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
-            QuickLog(journal, state, onPick = { pending = it })
+            QuickLog(journal, state, onPick = { pending = it }, onOpenSettings = onOpenSettings)
             TodayTimeline(state)
         }
     }
@@ -65,13 +77,30 @@ fun HoyScreen(journal: Journal, state: JournalState, twoPane: Boolean, modifier:
 }
 
 @Composable
-private fun QuickLog(journal: Journal, state: JournalState, onPick: (Medicine) -> Unit, modifier: Modifier = Modifier) {
+private fun QuickLog(
+    journal: Journal,
+    state: JournalState,
+    onPick: (Medicine) -> Unit,
+    modifier: Modifier = Modifier,
+    onOpenSettings: (() -> Unit)? = null,
+) {
     var query by remember { mutableStateOf("") }
     val now = nowLocal()
 
     Column(modifier) {
-        Text("dosis", style = MaterialTheme.typography.headlineMedium, color = Ink.Blue)
-        Spacer(Modifier.height(16.dp))
+        if (onOpenSettings != null) {
+            // Phone: logo and the Ajustes gear. On the tablet both live in the side rail.
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("dosis", style = MaterialTheme.typography.headlineMedium, color = Ink.Blue, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.size(48.dp).clip(RoundedCornerShape(50)).clickable(role = Role.Button, onClick = onOpenSettings),
+                    contentAlignment = Alignment.Center,
+                ) { Icon(NavIcons.Ajustes, contentDescription = "Ajustes", tint = Ink.Blue, modifier = Modifier.size(22.dp)) }
+            }
+            Spacer(Modifier.height(8.dp))
+        } else {
+            SectionLabel("Tu diario personal")
+        }
         val name = state.settings.name?.takeIf { it.isNotBlank() }
         Text(if (name != null) "Hola, $name. ¿Cómo vas?" else "Hola, ¿cómo vas?", style = MaterialTheme.typography.headlineLarge)
         Text(now.longSpanishDate(), style = MaterialTheme.typography.bodySmall, color = Ink.Muted)

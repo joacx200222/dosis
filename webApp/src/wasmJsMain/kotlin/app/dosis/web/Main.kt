@@ -3,6 +3,15 @@
 package app.dosis.web
 
 import androidx.compose.foundation.background
+import app.dosis.core.time.longSpanishDate
+import app.dosis.core.model.PillShape
+import app.dosis.core.model.PillAppearance
+import app.dosis.core.model.InkColor
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +33,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.lightColorScheme
@@ -75,6 +85,7 @@ private val Blue = Color(DosisPalette.Blue)
 private val Pink = Color(DosisPalette.Pink)
 private val Muted = Color(DosisPalette.InkMuted)
 private val Subtle = Color(DosisPalette.PaperSubtle)
+private val Ink = Color(DosisPalette.Ink)
 
 @OptIn(ExperimentalComposeUiApi::class, FlowPreview::class)
 fun main() {
@@ -82,6 +93,7 @@ fun main() {
     val engine = InteractionEngine(interactionData)
     val journal = Journal(engine) { JournalCodec.newId() }
     val loaded = mutableStateOf(false)
+    val inter = mutableStateOf<FontFamily?>(null)
     MainScope().launch {
         // Bundled DDInter + FDA + TripSit + dosis tables, served next to index.html.
         val response = window.fetch("interactions.tsv").await<Response>()
@@ -89,13 +101,19 @@ fun main() {
         interactionData.set(InteractionDataParser.parse(text))
     }
     MainScope().launch {
+        // Inter first, so the page doesn't flash in the fallback font.
+        inter.value = loadInter()
         // The journal is saved in this browser (IndexedDB) after every change.
         WebStorage.load()?.let { runCatching { JournalCodec.decode(it) }.getOrNull() }?.let { journal.reset(it) }
         loaded.value = true
         journal.state.drop(1).debounce(400).collect { WebStorage.save(JournalCodec.encode(it)) }
     }
     ComposeViewport(document.body!!) {
-        MaterialTheme(colorScheme = lightColorScheme(primary = Blue, secondary = Pink, background = Color.White, surface = Color.White)) {
+        val family = inter.value
+        MaterialTheme(
+            colorScheme = lightColorScheme(primary = Blue, secondary = Pink, background = Color.White, surface = Color.White),
+            typography = family?.let { interTypography(it) } ?: MaterialTheme.typography,
+        ) {
             if (!loaded.value) {
                 Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) { Text("Cargando…", color = Muted) }
             } else {
@@ -105,7 +123,10 @@ fun main() {
     }
 }
 
-private enum class WebTab(val label: String) { HISTORIAL("Historial"), BOTIQUIN("Botiquín"), AJUSTES("Ajustes") }
+private enum class WebTab(val label: String) { HOY("Hoy"), HISTORIAL("Historial"), BOTIQUIN("Botiquín"), AJUSTES("Ajustes") }
+
+/** The pills of the top bar; Ajustes is the gear at its end. */
+private val NavTabs = listOf(WebTab.HOY, WebTab.HISTORIAL, WebTab.BOTIQUIN)
 
 @Composable
 fun WebApp(journal: Journal, engine: InteractionEngine) {
@@ -114,31 +135,48 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
         WelcomeWeb(journal, engine)
         return
     }
-    var tab by remember { mutableStateOf(WebTab.HISTORIAL) }
+    var tab by remember { mutableStateOf(WebTab.HOY) }
     var registering by remember { mutableStateOf(false) }
+    var registerPick by remember { mutableStateOf<Medicine?>(null) }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 40.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("dosis", color = Blue, fontSize = 30.sp, fontWeight = FontWeight.Black)
-            Spacer(Modifier.width(40.dp))
-            WebTab.entries.forEach { t ->
-                Text(
-                    t.label,
-                    color = if (tab == t) Color.Black else Blue,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .padding(end = 12.dp)
-                        .background(if (tab == t) Pink else Color.Transparent, RoundedCornerShape(50))
-                        .clickable { tab = t }
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                )
+        // Figma "Navegación principal": 104 dp, logo, three pill destinations, Registrar and the gear.
+        Row(
+            Modifier.fillMaxWidth().height(104.dp).padding(horizontal = 64.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(60.dp),
+        ) {
+            Text("dosis", color = Blue, fontSize = 42.sp, fontWeight = FontWeight.Black, letterSpacing = (-2).sp)
+            Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NavTabs.forEach { t ->
+                    Text(
+                        t.label,
+                        color = if (tab == t) Ink else Blue,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (tab == t) Pink else Color.Transparent)
+                            .selectable(selected = tab == t, role = Role.Tab) { tab = t }
+                            .padding(horizontal = 24.dp, vertical = 12.dp),
+                    )
+                }
             }
-            Spacer(Modifier.weight(1f))
-            Button(onClick = { registering = true }) { Text("+ Registrar toma") }
+            Button(
+                onClick = { registerPick = null; registering = true },
+                modifier = Modifier.width(202.dp).height(54.dp),
+            ) { Text("+ Registrar toma", fontSize = 16.sp, fontWeight = FontWeight.Normal) }
+            Box(
+                Modifier.size(40.dp).clip(CircleShape)
+                    .background(if (tab == WebTab.AJUSTES) Pink else Color.Transparent)
+                    .selectable(selected = tab == WebTab.AJUSTES, role = Role.Tab) { tab = WebTab.AJUSTES },
+                contentAlignment = Alignment.Center,
+            ) { Icon(WebIcons.Ajustes, contentDescription = "Ajustes", tint = Blue, modifier = Modifier.size(22.dp)) }
         }
         Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
         Row(Modifier.fillMaxSize().padding(40.dp).verticalScroll(rememberScrollState())) {
             when (tab) {
+                WebTab.HOY -> HoyWeb(journal, state) { registerPick = it; registering = true }
                 WebTab.HISTORIAL -> Historial(state)
                 WebTab.BOTIQUIN -> Botiquin(journal, state)
                 WebTab.AJUSTES -> AjustesWeb(journal, engine, state)
@@ -146,7 +184,103 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
         }
     }
 
-    if (registering) RegisterDialog(journal, state) { registering = false }
+    if (registering) RegisterDialog(journal, state, registerPick) { registering = false }
+}
+
+/** Figma "Web · Hoy": greeting and quick log on the left, today's doses on the right. */
+@Composable
+private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> Unit) {
+    val now = remember { nowLocal() }
+    var query by remember { mutableStateOf("") }
+    val doses = state.dosesOn(now.date)
+    Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
+        Column(Modifier.widthIn(max = 530.dp)) {
+            Label("Tu diario personal")
+            val name = state.settings.name?.takeIf { it.isNotBlank() }
+            Text(
+                if (name != null) "Hola, $name.\n¿Cómo vas?" else "Hola,\n¿cómo vas?",
+                fontSize = 56.sp, lineHeight = 58.sp, fontWeight = FontWeight.Black, letterSpacing = (-2.5).sp,
+            )
+            Text(now.longSpanishDate(), color = Muted, fontSize = 14.sp, modifier = Modifier.padding(top = 8.dp))
+            Text("¿Qué tomaste?", fontSize = 32.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp, modifier = Modifier.padding(top = 32.dp, bottom = 12.dp))
+            OutlinedTextField(
+                query, { query = it },
+                placeholder = { Text("Busca una medicina") },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Blue, focusedBorderColor = Blue),
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (query.isNotBlank()) {
+                journal.suggest(query).forEach { m ->
+                    Text(m.displayName, fontSize = 16.sp, modifier = Modifier.fillMaxWidth().clickable { onPick(m); query = "" }.padding(vertical = 10.dp))
+                }
+                Text(
+                    "+ Registrar \"${query.trim()}\" como nueva medicina", color = Blue,
+                    modifier = Modifier.clickable { onPick(journal.resolve(query)); query = "" }.padding(vertical = 10.dp),
+                )
+            } else if (state.recent(3).isNotEmpty()) {
+                Label("Tus recientes · toca para registrar")
+                Row(horizontalArrangement = Arrangement.spacedBy(48.dp)) {
+                    state.recent(3).forEach { m ->
+                        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.clickable { onPick(m) }.padding(8.dp)) {
+                            WebPill(m.appearance, height = 40.dp)
+                            Text(m.name, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                        }
+                    }
+                }
+            }
+            journal.nextDose(now)?.let { next ->
+                Label("Próxima toma · programada")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    WebPill(next.medicine.appearance, height = 22.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("${next.medicine.displayName} · ${next.at.hhmm()}", fontSize = 17.sp)
+                }
+            }
+        }
+        Column(Modifier.widthIn(max = 660.dp)) {
+            if (doses.isEmpty() && state.medicines.isEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(36.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 120.dp)) {
+                    WebPill(PillAppearance(PillShape.ROUND, InkColor.PINK), height = 84.dp)
+                    WebPill(PillAppearance(PillShape.CAPSULE, InkColor.BLUE, InkColor.YELLOW), height = 58.dp)
+                    WebPill(PillAppearance(PillShape.OVAL, InkColor.YELLOW), height = 44.dp)
+                }
+                Text("Tu diario empieza con tu primera toma. Busca una medicina para empezar.", color = Muted, modifier = Modifier.padding(top = 32.dp))
+            } else {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("Hoy", fontSize = 32.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp, modifier = Modifier.weight(1f))
+                    Text("${now.date.day} ${monthName(now.date.month.ordinal).take(3).uppercase()}", color = Blue, fontSize = 13.sp)
+                }
+                if (doses.isEmpty()) Text("Aún no registras nada hoy.", color = Muted, modifier = Modifier.padding(top = 16.dp))
+                doses.forEach { d ->
+                    val m = state.medicines[d.medicineId] ?: return@forEach
+                    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(d.at.hhmm(), color = Muted, modifier = Modifier.width(64.dp))
+                        Dot(m)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(m.displayName, fontSize = 20.sp)
+                            Text(
+                                if (d.status == DoseStatus.TAKEN) "✓ Tomada" else "— Omitida",
+                                color = if (d.status == DoseStatus.TAKEN) Blue else Muted, fontSize = 13.sp,
+                            )
+                            (d.note?.text ?: d.note?.chips?.firstOrNull())?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
+                }
+                state.cabinet.filter { it.stock?.isLow == true }.forEach { m ->
+                    Text(
+                        "${m.name} · quedan ${m.stock!!.remaining}",
+                        fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp,
+                        modifier = Modifier.padding(top = 28.dp),
+                    )
+                    Text("Avisarme al quedar ${m.stock!!.alertAt}", color = Muted, fontSize = 13.sp)
+                }
+            }
+        }
+    }
 }
 
 /** Home on web. No interaction warnings here — by design. */
@@ -249,9 +383,9 @@ private fun Botiquin(journal: Journal, state: JournalState) {
 
 /** Warnings shown BEFORE confirming, same rule as phone and tablet. */
 @Composable
-private fun RegisterDialog(journal: Journal, state: JournalState, onClose: () -> Unit) {
+private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medicine?, onClose: () -> Unit) {
     var query by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<Medicine?>(null) }
+    var picked by remember { mutableStateOf(initial) }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(
             Modifier.fillMaxWidth(0.92f).widthIn(max = 760.dp).background(Color.White, RoundedCornerShape(24.dp)).padding(32.dp)

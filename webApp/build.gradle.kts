@@ -19,6 +19,8 @@ kotlin {
     sourceSets {
         // Serve data/generated/interactions.tsv next to index.html.
         wasmJsMain.get().resources.srcDir(rootProject.file("data/generated"))
+        // Inter, shared with the Android app: served as font/inter_*.ttf.
+        wasmJsMain.get().resources.srcDir(rootProject.file("fonts/res"))
         wasmJsMain.dependencies {
             implementation(project(":shared"))
             implementation(compose.runtime)

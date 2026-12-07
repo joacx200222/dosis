@@ -8,7 +8,7 @@ object DosisPalette {
     const val Paper = 0xFFFFFFFF
     const val PaperSubtle = 0xFFF4F5F7
     const val Ink = 0xFF111111
-    const val InkMuted = 0xFF6B6F76
+    const val InkMuted = 0xFF70747B
     const val Pink = 0xFFFF48B0
     const val Blue = 0xFF0078BF
     const val Yellow = 0xFFFFE800
