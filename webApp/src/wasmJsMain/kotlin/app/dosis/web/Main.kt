@@ -304,11 +304,27 @@ private fun HoyWeb(journal: Journal, state: JournalState, onEdit: (Dose) -> Unit
 private fun Historial(state: JournalState, onEdit: (Dose) -> Unit) {
     val today = remember { nowLocal().date }
     var selected by remember { mutableStateOf(today) }
+    var weekView by remember { mutableStateOf(false) }
     Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
         Column(Modifier.widthIn(max = 520.dp)) {
             Text("Tu historial.", fontSize = 44.sp, fontWeight = FontWeight.Black)
-            Text("${monthName(selected.month.ordinal)} ${selected.year}", fontSize = 22.sp, modifier = Modifier.padding(vertical = 16.dp))
-            MonthGrid(state, selected, today) { selected = it }
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Chip("Mes", !weekView) { weekView = false }
+                Chip("Semana", weekView) { weekView = true }
+            }
+            val step = if (weekView) DatePeriod(days = 7) else DatePeriod(months = 1)
+            val monday = selected.minus(DatePeriod(days = selected.dayOfWeek.ordinal))
+            val sunday = monday.plus(DatePeriod(days = 6))
+            val short = { d: LocalDate -> "${d.day} ${monthName(d.month.ordinal).take(3).lowercase()}" }
+            Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    if (weekView) "${short(monday)} – ${short(sunday)}" else "${monthName(selected.month.ordinal)} ${selected.year}",
+                    fontSize = 22.sp, modifier = Modifier.width(360.dp),
+                )
+                TextButton(onClick = { selected = selected.minus(step) }) { Text("‹", fontSize = 26.sp) }
+                TextButton(onClick = { selected = selected.plus(step) }) { Text("›", fontSize = 26.sp) }
+            }
+            MonthGrid(state, selected, today, weekView) { selected = it }
         }
         Column(Modifier.widthIn(max = 520.dp)) {
             Label("${selected.day} de ${monthName(selected.month.ordinal).lowercase()}")
@@ -333,10 +349,15 @@ private fun Historial(state: JournalState, onEdit: (Dose) -> Unit) {
 }
 
 @Composable
-private fun MonthGrid(state: JournalState, selected: LocalDate, today: LocalDate, onSelect: (LocalDate) -> Unit) {
-    val first = LocalDate(selected.year, selected.month, 1)
-    val days = first.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1)).day
-    val cells = List(first.dayOfWeek.ordinal) { null } + (1..days).map { LocalDate(selected.year, selected.month, it) }
+private fun MonthGrid(state: JournalState, selected: LocalDate, today: LocalDate, weekView: Boolean, onSelect: (LocalDate) -> Unit) {
+    val cells: List<LocalDate?> = if (weekView) {
+        val monday = selected.minus(DatePeriod(days = selected.dayOfWeek.ordinal))
+        List(7) { monday.plus(DatePeriod(days = it)) }
+    } else {
+        val first = LocalDate(selected.year, selected.month, 1)
+        val days = first.plus(DatePeriod(months = 1)).minus(DatePeriod(days = 1)).day
+        List(first.dayOfWeek.ordinal) { null } + (1..days).map { LocalDate(selected.year, selected.month, it) }
+    }
     Row { listOf("L", "M", "X", "J", "V", "S", "D").forEach { Text(it, color = Blue, modifier = Modifier.width(64.dp)) } }
     cells.chunked(7).forEach { week ->
         Row(Modifier.padding(vertical = 6.dp)) {

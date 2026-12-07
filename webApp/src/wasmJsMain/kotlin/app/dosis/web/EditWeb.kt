@@ -118,6 +118,7 @@ fun EditMedicineDialog(journal: Journal, state: JournalState, medicine: Medicine
                 "Tratamiento: " + (ScheduleText.summary(medicine.treatment) ?: "sin horario"),
                 modifier = Modifier.padding(top = 16.dp),
             )
+            WebConstancy(state, medicine, Modifier.padding(top = 20.dp))
         }
         Spacer(Modifier.height(24.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {

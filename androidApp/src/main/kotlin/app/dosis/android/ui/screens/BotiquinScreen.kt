@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.dosis.android.ui.BackHeader
+import app.dosis.android.ui.components.ConstancyBlock
 import app.dosis.android.ui.components.HairlineDivider
 import app.dosis.android.ui.components.MedicineRow
 import app.dosis.android.ui.components.Pill
@@ -179,6 +180,7 @@ private fun MedicineDetail(
                 }
                 Text("Avisarme al quedar ${it.alertAt}", style = MaterialTheme.typography.bodySmall, color = Ink.Muted)
             }
+            ConstancyBlock(state, medicine, Modifier.padding(top = 24.dp))
             val data by journal.interactionData.collectAsState()
             InteractionSections(remember(medicine, data, state.cabinet) { journal.preview(medicine) })
             Spacer(Modifier.height(24.dp))
