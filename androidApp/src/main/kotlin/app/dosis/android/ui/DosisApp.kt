@@ -1,6 +1,17 @@
 package app.dosis.android.ui
 
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -52,6 +63,12 @@ enum class Tab(val label: String, val icon: ImageVector) {
     AJUSTES("Ajustes", NavIcons.Ajustes),
 }
 
+/**
+ * Shows "<message> · Deshacer" at the bottom for a few seconds; tapping Deshacer runs the lambda.
+ * Provided by [DosisApp], used after deleting a dose or skipping one from Hoy.
+ */
+val LocalUndo = staticCompositionLocalOf<(String, () -> Unit) -> Unit> { { _, _ -> } }
+
 /** The three destinations of the bottom bar and the rail; Ajustes lives apart (header icon / rail foot). */
 private val Destinations = listOf(Tab.HOY, Tab.HISTORIAL, Tab.BOTIQUIN)
 
@@ -74,34 +91,72 @@ fun DosisApp(journal: Journal) {
 
     BackHandler(enabled = tab != Tab.HOY) { tab = Tab.HOY }
 
-    BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Paper)) {
-        val expanded = maxWidth >= 600.dp
-        val openSettings = { tab = Tab.AJUSTES }
-        val content: @Composable (Modifier) -> Unit = { m ->
-            when (tab) {
-                Tab.HOY -> HoyScreen(journal, state, twoPane = expanded, onOpenSettings = openSettings, modifier = m)
-                Tab.HISTORIAL -> HistorialScreen(state, twoPane = expanded, modifier = m)
-                Tab.BOTIQUIN -> BotiquinScreen(journal, state, twoPane = expanded, modifier = m)
-                Tab.AJUSTES -> AjustesScreen(journal, state, modifier = m)
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val undo: (String, () -> Unit) -> Unit = { message, action ->
+        scope.launch {
+            snackbar.currentSnackbarData?.dismiss()
+            val r = snackbar.showSnackbar(message, actionLabel = "Deshacer", duration = SnackbarDuration.Long)
+            if (r == SnackbarResult.ActionPerformed) action()
+        }
+    }
+
+    CompositionLocalProvider(LocalUndo provides undo) {
+        BoxWithConstraints(Modifier.fillMaxSize().background(Ink.Paper)) {
+            val expanded = maxWidth >= 600.dp
+            val openSettings = { tab = Tab.AJUSTES }
+            val content: @Composable (Modifier) -> Unit = { m ->
+                when (tab) {
+                    Tab.HOY -> HoyScreen(journal, state, twoPane = expanded, onOpenSettings = openSettings, modifier = m)
+                    Tab.HISTORIAL -> HistorialScreen(journal, state, twoPane = expanded, modifier = m)
+                    Tab.BOTIQUIN -> BotiquinScreen(journal, state, twoPane = expanded, modifier = m)
+                    Tab.AJUSTES -> AjustesScreen(journal, state, modifier = m)
+                }
+            }
+
+            if (expanded) {
+                Row(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    SideRail(tab, onSelect = { tab = it })
+                    Box(Modifier.width(1.dp).fillMaxHeight().background(Ink.PaperSubtle))
+                    Box(Modifier.weight(1f)) {
+                        content(Modifier.fillMaxSize())
+                        UndoBar(snackbar, Modifier.align(Alignment.BottomCenter).padding(24.dp))
+                    }
+                }
+            } else {
+                Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+                    if (tab == Tab.AJUSTES) {
+                        // A secondary screen on the phone: back arrow, small title, no bottom bar.
+                        BackHeader("Ajustes") { tab = Tab.HOY }
+                        content(Modifier.weight(1f))
+                    } else {
+                        Box(Modifier.weight(1f)) {
+                            content(Modifier.fillMaxSize())
+                            UndoBar(snackbar, Modifier.align(Alignment.BottomCenter).padding(horizontal = 24.dp, vertical = 12.dp))
+                        }
+                        BottomBar(tab, onSelect = { tab = it })
+                    }
+                }
             }
         }
+    }
+}
 
-        if (expanded) {
-            Row(Modifier.fillMaxSize().safeDrawingPadding()) {
-                SideRail(tab, onSelect = { tab = it })
-                Box(Modifier.width(1.dp).fillMaxHeight().background(Ink.PaperSubtle))
-                content(Modifier.weight(1f))
-            }
-        } else {
-            Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-                if (tab == Tab.AJUSTES) {
-                    // A secondary screen on the phone: back arrow, small title, no bottom bar.
-                    BackHeader("Ajustes") { tab = Tab.HOY }
-                    content(Modifier.weight(1f))
-                } else {
-                    content(Modifier.weight(1f))
-                    BottomBar(tab, onSelect = { tab = it })
-                }
+/** Figma "Toma borrada": white pill with a blue outline, message and a "Deshacer" text button. */
+@Composable
+private fun UndoBar(host: SnackbarHostState, modifier: Modifier) {
+    SnackbarHost(host, modifier) { data ->
+        Row(
+            Modifier.fillMaxWidth().widthIn(max = 520.dp).clip(RoundedCornerShape(50)).background(Ink.Paper)
+                .border(2.dp, Ink.Blue, RoundedCornerShape(50)).padding(start = 20.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(data.visuals.message, fontFamily = Inter, fontWeight = FontWeight.Bold, color = Ink.Text, modifier = Modifier.weight(1f).padding(vertical = 16.dp))
+            data.visuals.actionLabel?.let { label ->
+                Text(
+                    label, fontFamily = Inter, fontWeight = FontWeight.Bold, color = Ink.Blue,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) { data.performAction() }.padding(12.dp),
+                )
             }
         }
     }

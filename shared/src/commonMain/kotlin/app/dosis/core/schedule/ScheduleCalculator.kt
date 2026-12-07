@@ -34,14 +34,22 @@ object ScheduleCalculator {
         }.sorted()
     }
 
-    /** Next planned dose strictly after [now] across all medicines, looking up to [horizonDays] ahead. */
-    fun nextDose(medicines: Collection<Medicine>, now: LocalDateTime, horizonDays: Int = 60): ScheduledDose? {
+    /**
+     * Next planned dose strictly after [now] across all medicines, looking up to [horizonDays] ahead.
+     * [handled] skips doses already taken or skipped (logged early, or "Omitir" from Hoy).
+     */
+    fun nextDose(
+        medicines: Collection<Medicine>,
+        now: LocalDateTime,
+        horizonDays: Int = 60,
+        handled: (ScheduledDose) -> Boolean = { false },
+    ): ScheduledDose? {
         for (offset in 0..horizonDays) {
             val date = now.date.plus(DatePeriod(days = offset))
             val candidates = medicines.flatMap { med ->
                 val t = med.treatment ?: return@flatMap emptyList()
                 timesOn(t, date).map { ScheduledDose(med, date.atTime(it)) }
-            }.filter { it.at > now }
+            }.filter { it.at > now && !handled(it) }
             candidates.minByOrNull { it.at }?.let { return it }
         }
         return null

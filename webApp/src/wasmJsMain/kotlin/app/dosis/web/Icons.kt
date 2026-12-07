@@ -26,4 +26,5 @@ object WebIcons {
         }.build()
 
     val Ajustes = LucideIcons.Settings2.toVector()
+    val Editar = LucideIcons.SquarePen.toVector()
 }

@@ -30,4 +30,5 @@ object NavIcons {
     val Botiquin = LucideIcons.Pill.toVector()
     val Ajustes = LucideIcons.Settings2.toVector()
     val Atras = LucideIcons.ArrowLeft.toVector()
+    val Editar = LucideIcons.SquarePen.toVector()
 }

@@ -1,6 +1,9 @@
 package app.dosis.android.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.OutlinedTextFieldDefaults
@@ -207,4 +210,24 @@ fun ConfirmSheet(
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(54.dp)) { Text(text, fontSize = 16.sp) }
+}
+
+/** The design's 2 dp blue pill outline (fields, secondary buttons). */
+fun pillOutline(): Modifier = Modifier.border(2.dp, Ink.Blue, RoundedCornerShape(50))
+
+/** Choice chip: pink and bold when selected, blue outline otherwise. */
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    Text(
+        text,
+        color = if (selected) Ink.Text else Ink.Blue,
+        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Ink.Pink else Ink.Paper)
+            .then(if (selected) Modifier else Modifier.border(1.5.dp, Ink.Blue, RoundedCornerShape(50)))
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = 16.dp, vertical = 9.dp),
+    )
 }

@@ -1,6 +1,7 @@
 package app.dosis.web
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -39,6 +40,7 @@ import app.dosis.core.model.Medicine
 import app.dosis.core.model.PillAppearance
 import app.dosis.core.model.PillShape
 import app.dosis.core.schedule.ScheduleText
+import app.dosis.core.time.hhmm
 import app.dosis.core.ui.DosisPalette
 
 private val Blue = Color(DosisPalette.Blue)
@@ -177,5 +179,93 @@ private fun ConfirmBox(title: String, body: String, yes: String, destructive: Bo
             ) { Text(yes) }
             OutlinedButton(onClick = onNo) { Text("Cancelar") }
         }
+    }
+}
+
+/** Hints offered for a note (same list as the phone). */
+val WebNoteHints = listOf("Me dio sueño", "Náuseas", "Me sentí mejor", "Dolor de cabeza", "Mareo", "Sin cambios")
+
+/** "Corrige con calma." on the web: status, day, time, amount and the note; or delete the dose. */
+@Composable
+fun CorrectDoseDialog(journal: Journal, state: JournalState, dose: app.dosis.core.model.Dose, onDeleted: (app.dosis.core.model.Dose) -> Unit, onClose: () -> Unit) {
+    val med = state.medicines[dose.medicineId] ?: return
+    var status by remember { mutableStateOf(dose.status) }
+    var day by remember { mutableStateOf("${dose.at.day}/${dose.at.month.ordinal + 1}/${dose.at.year}") }
+    var time by remember { mutableStateOf(dose.at.hhmm()) }
+    var amount by remember { mutableStateOf(dose.amount.orEmpty()) }
+    var chips by remember { mutableStateOf(dose.note?.chips.orEmpty()) }
+    var text by remember { mutableStateOf(dose.note?.text.orEmpty()) }
+    var mood by remember { mutableStateOf(dose.note?.mood) }
+
+    val date = Regex("""^\s*(\d{1,2})/(\d{1,2})/(\d{4})\s*$""").find(day)?.let { m ->
+        runCatching { kotlinx.datetime.LocalDate(m.groupValues[3].toInt(), m.groupValues[2].toInt(), m.groupValues[1].toInt()) }.getOrNull()
+    }
+    val clock = app.dosis.core.time.parseHhmm(time)
+
+    WebModal(onClose) {
+        Text("Corrige con calma.", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+        Row(Modifier.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            WebPill(med.appearance, height = 28.dp)
+            Text(med.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = 12.dp))
+        }
+        SmallLabel("Estado")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Chip("Tomada", status == app.dosis.core.model.DoseStatus.TAKEN) { status = app.dosis.core.model.DoseStatus.TAKEN }
+            Chip("Omitida", status == app.dosis.core.model.DoseStatus.SKIPPED) { status = app.dosis.core.model.DoseStatus.SKIPPED }
+        }
+        Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            WebField("Día (d/m/aaaa)", day, { day = it }, Modifier.weight(1f))
+            WebField("Hora", time, { time = it }, Modifier.weight(1f), "13:30")
+        }
+        WebField("Cantidad", amount, { amount = it }, Modifier.padding(top = 16.dp), "1 tableta")
+        SmallLabel("Nota · una pista, si te sirve")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            WebNoteHints.take(4).forEach { h -> Chip(h, h in chips) { chips = if (h in chips) chips - h else chips + h } }
+        }
+        WebField("Con tus palabras", text, { text = it.take(500) }, Modifier.padding(top = 12.dp))
+        SmallLabel("¿Cómo estás ahora? (1 muy mal · 5 muy bien)")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            (1..5).forEach { n -> Chip("$n", mood == n) { mood = if (mood == n) null else n } }
+        }
+        Text(
+            "Borrar esta toma", color = Pink, fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(vertical = 20.dp).clickable { journal.deleteDose(dose.id)?.let(onDeleted); onClose() },
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Button(
+                onClick = {
+                    val note = app.dosis.core.model.DoseNote(chips, text.trim().ifEmpty { null }, mood)
+                        .takeIf { it.chips.isNotEmpty() || it.text != null || it.mood != null }
+                    journal.updateDose(
+                        dose.copy(
+                            status = status,
+                            at = kotlinx.datetime.LocalDateTime(date!!, clock!!),
+                            amount = amount.trim().ifEmpty { null },
+                            note = note,
+                        ),
+                    )
+                    onClose()
+                },
+                enabled = date != null && clock != null,
+            ) { Text("Guardar") }
+            OutlinedButton(onClick = onClose) { Text("Cancelar") }
+        }
+    }
+}
+
+@Composable
+private fun SmallLabel(text: String) {
+    Text(text.uppercase(), color = Blue, fontSize = 11.sp, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+}
+
+/** "Toma borrada · Deshacer" at the bottom of the page. */
+@Composable
+fun UndoBanner(message: String, onUndo: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.widthIn(max = 520.dp).background(Color.White, RoundedCornerShape(50)).border(2.dp, Blue, RoundedCornerShape(50)),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(message, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f).padding(start = 24.dp, top = 16.dp, bottom = 16.dp))
+        Text("Deshacer", color = Blue, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(onClick = onUndo).padding(horizontal = 24.dp, vertical = 16.dp))
     }
 }

@@ -33,3 +33,21 @@ fun monthName(monthIndex0: Int): String = months[monthIndex0].replaceFirstChar {
 
 /** "08:10" */
 fun LocalDateTime.hhmm(): String = "${hour.toString().padStart(2, '0')}:${minute.toString().padStart(2, '0')}"
+
+/** "Hoy, 8 nov", "Ayer, 7 nov" or "5 nov 2026", for the day field of "Corregir toma". */
+fun kotlinx.datetime.LocalDate.dayLabel(today: kotlinx.datetime.LocalDate): String {
+    val short = "$day ${months[month.ordinal].take(3)}"
+    return when (toEpochDays() - today.toEpochDays()) {
+        0L -> "Hoy, $short"
+        -1L -> "Ayer, $short"
+        else -> "$short $year"
+    }
+}
+
+/** "13:30" → 13:30; null if it isn't a valid time. */
+fun parseHhmm(text: String): kotlinx.datetime.LocalTime? {
+    val m = Regex("""^\s*(\d{1,2})[:.h](\d{2})\s*$""").find(text) ?: return null
+    val h = m.groupValues[1].toInt()
+    val min = m.groupValues[2].toInt()
+    return if (h in 0..23 && min in 0..59) kotlinx.datetime.LocalTime(h, min) else null
+}

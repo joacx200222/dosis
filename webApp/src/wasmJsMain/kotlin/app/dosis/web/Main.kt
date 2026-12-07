@@ -3,6 +3,9 @@
 package app.dosis.web
 
 import androidx.compose.foundation.background
+import kotlinx.coroutines.delay
+import app.dosis.core.model.Dose
+import androidx.compose.runtime.LaunchedEffect
 import app.dosis.core.time.longSpanishDate
 import app.dosis.core.model.PillShape
 import app.dosis.core.model.PillAppearance
@@ -138,6 +141,8 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
     var tab by remember { mutableStateOf(WebTab.HOY) }
     var registering by remember { mutableStateOf(false) }
     var registerPick by remember { mutableStateOf<Medicine?>(null) }
+    var correcting by remember { mutableStateOf<Dose?>(null) }
+    var undoDose by remember { mutableStateOf<Dose?>(null) }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
         // Figma "Navegación principal": 104 dp, logo, three pill destinations, Registrar and the gear.
@@ -176,8 +181,8 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
         Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
         Row(Modifier.fillMaxSize().padding(40.dp).verticalScroll(rememberScrollState())) {
             when (tab) {
-                WebTab.HOY -> HoyWeb(journal, state) { registerPick = it; registering = true }
-                WebTab.HISTORIAL -> Historial(state)
+                WebTab.HOY -> HoyWeb(journal, state, onEdit = { correcting = it }) { registerPick = it; registering = true }
+                WebTab.HISTORIAL -> Historial(state) { correcting = it }
                 WebTab.BOTIQUIN -> Botiquin(journal, state)
                 WebTab.AJUSTES -> AjustesWeb(journal, engine, state)
             }
@@ -185,11 +190,18 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
     }
 
     if (registering) RegisterDialog(journal, state, registerPick) { registering = false }
+    correcting?.let { d -> CorrectDoseDialog(journal, state, d, onDeleted = { undoDose = it }, onClose = { correcting = null }) }
+    undoDose?.let { d ->
+        LaunchedEffect(d) { delay(8_000); undoDose = null }
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.BottomCenter) {
+            UndoBanner("Toma borrada", onUndo = { journal.restoreDose(d); undoDose = null })
+        }
+    }
 }
 
 /** Figma "Web · Hoy": greeting and quick log on the left, today's doses on the right. */
 @Composable
-private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> Unit) {
+private fun HoyWeb(journal: Journal, state: JournalState, onEdit: (Dose) -> Unit, onPick: (Medicine) -> Unit) {
     val now = remember { nowLocal() }
     var query by remember { mutableStateOf("") }
     val doses = state.dosesOn(now.date)
@@ -255,7 +267,7 @@ private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> 
                 if (doses.isEmpty()) Text("Aún no registras nada hoy.", color = Muted, modifier = Modifier.padding(top = 16.dp))
                 doses.forEach { d ->
                     val m = state.medicines[d.medicineId] ?: return@forEach
-                    Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { onEdit(d) }.padding(vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(d.at.hhmm(), color = Muted, modifier = Modifier.width(64.dp))
                         Dot(m)
                         Spacer(Modifier.width(12.dp))
@@ -267,6 +279,7 @@ private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> 
                             )
                             (d.note?.text ?: d.note?.chips?.firstOrNull())?.let { Text(it, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp)) }
                         }
+                        Icon(WebIcons.Editar, contentDescription = "Corregir toma", tint = Blue, modifier = Modifier.size(22.dp))
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
                 }
@@ -285,7 +298,7 @@ private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> 
 
 /** Home on web. No interaction warnings here — by design. */
 @Composable
-private fun Historial(state: JournalState) {
+private fun Historial(state: JournalState, onEdit: (Dose) -> Unit) {
     val today = remember { nowLocal().date }
     var selected by remember { mutableStateOf(today) }
     Row(horizontalArrangement = Arrangement.spacedBy(64.dp)) {
@@ -300,7 +313,7 @@ private fun Historial(state: JournalState) {
             if (doses.isEmpty()) Text("Nada registrado este día.", color = Muted)
             doses.forEach { d ->
                 val m = state.medicines[d.medicineId] ?: return@forEach
-                Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable { onEdit(d) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(d.at.hhmm(), color = Muted, modifier = Modifier.width(56.dp))
                     Dot(m)
                     Spacer(Modifier.width(12.dp))
@@ -309,6 +322,7 @@ private fun Historial(state: JournalState) {
                         (d.note?.text ?: d.note?.chips?.firstOrNull())?.let { Text(it, color = Muted, fontSize = 13.sp) }
                     }
                     Text(if (d.status == DoseStatus.TAKEN) "✓ Tomada" else "— Omitida", color = if (d.status == DoseStatus.TAKEN) Blue else Muted)
+                    Icon(WebIcons.Editar, contentDescription = "Corregir toma", tint = Blue, modifier = Modifier.padding(start = 16.dp).size(22.dp))
                 }
             }
         }

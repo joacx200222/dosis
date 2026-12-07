@@ -12,6 +12,7 @@ import app.dosis.core.model.Refill
 import app.dosis.core.model.Settings
 import app.dosis.core.model.Stock
 import app.dosis.core.model.StockLevel
+import app.dosis.core.schedule.ReminderPlanner
 import app.dosis.core.schedule.ScheduleCalculator
 import app.dosis.core.schedule.ScheduledDose
 import app.dosis.core.search.MedicineSuggester
@@ -324,8 +325,11 @@ class Journal(
         _state.value = state
     }
 
-    fun nextDose(now: LocalDateTime): ScheduledDose? =
-        ScheduleCalculator.nextDose(_state.value.cabinet, now)
+    /** The next planned dose that hasn't been logged yet (taken early or skipped doses don't count). */
+    fun nextDose(now: LocalDateTime): ScheduledDose? {
+        val s = _state.value
+        return ScheduleCalculator.nextDose(s.cabinet, now) { ReminderPlanner.isHandled(s, it.medicine.id, it.at) }
+    }
 
     companion object {
         const val LEXICON_ID = "lex:"

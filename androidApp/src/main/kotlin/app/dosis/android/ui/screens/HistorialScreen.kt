@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import app.dosis.android.ui.components.HairlineDivider
 import app.dosis.android.ui.components.SectionLabel
 import app.dosis.android.ui.theme.Ink
+import app.dosis.core.journal.Journal
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.DoseStatus
 import app.dosis.core.time.monthName
@@ -40,9 +41,10 @@ import kotlinx.datetime.plus
 
 /** History has NO interaction warnings — by design. */
 @Composable
-fun HistorialScreen(state: JournalState, twoPane: Boolean, modifier: Modifier = Modifier) {
+fun HistorialScreen(journal: Journal, state: JournalState, twoPane: Boolean, modifier: Modifier = Modifier) {
     val today = remember { nowLocal().date }
     var selected by remember { mutableStateOf(today) }
+    var correcting by remember { mutableStateOf<app.dosis.core.model.Dose?>(null) }
 
     val calendar: @Composable (Modifier) -> Unit = { m ->
         Column(m) {
@@ -55,9 +57,11 @@ fun HistorialScreen(state: JournalState, twoPane: Boolean, modifier: Modifier = 
             SectionLabel("${selected.day} de ${monthName(selected.month.ordinal).lowercase()}")
             val doses = state.dosesOn(selected)
             if (doses.isEmpty()) Text("Nada registrado este día.", color = Ink.Muted)
-            doses.forEach { DoseRow(state, it); HairlineDivider() }
+            doses.forEach { d -> DoseRow(state, d) { correcting = d }; HairlineDivider() }
         }
     }
+
+    correcting?.let { d -> CorrectDoseSheet(journal, state, d, onDismiss = { correcting = null }) }
 
     if (twoPane) {
         Row(modifier.fillMaxSize().padding(32.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {

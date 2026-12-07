@@ -137,7 +137,7 @@ private val InkColor.label: String
     }
 
 @Composable
-private fun Chip(text: String, selected: Boolean, color: Color = Pink, onClick: () -> Unit) {
+internal fun Chip(text: String, selected: Boolean, color: Color = Pink, onClick: () -> Unit) {
     Text(
         text,
         color = if (selected && color != Yellow) Color.White else Color.Black,

@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import app.dosis.android.ui.LocalUndo
 import app.dosis.android.ui.components.HairlineDivider
 import app.dosis.android.ui.components.MedicineRow
 import app.dosis.android.ui.components.Pill
@@ -54,18 +55,21 @@ fun HoyScreen(
     modifier: Modifier = Modifier,
 ) {
     var pending by remember { mutableStateOf<Medicine?>(null) }
+    var correcting by remember { mutableStateOf<Dose?>(null) }
 
     if (twoPane) {
         Row(modifier.fillMaxSize().padding(32.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             QuickLog(journal, state, onPick = { pending = it }, modifier = Modifier.weight(1f))
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { TodayTimeline(state) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { TodayTimeline(state) { correcting = it } }
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp)) {
             QuickLog(journal, state, onPick = { pending = it }, onOpenSettings = onOpenSettings)
-            TodayTimeline(state)
+            TodayTimeline(state) { correcting = it }
         }
     }
+
+    correcting?.let { d -> CorrectDoseSheet(journal, state, d, onDismiss = { correcting = null }) }
 
     pending?.let { med ->
         LogDoseSheet(
@@ -156,18 +160,29 @@ private fun QuickLog(
         }
 
         journal.nextDose(now)?.let { next ->
+            val undo = LocalUndo.current
             SectionLabel("Próxima toma · programada")
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Pill(next.medicine.appearance, height = 18.dp)
                 Spacer(Modifier.width(10.dp))
-                Text("${next.medicine.displayName} · ${next.at.hhmm()}", style = MaterialTheme.typography.titleMedium)
+                Text("${next.medicine.displayName} · ${next.at.hhmm()}", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                // "Hoy no la necesito": log it as skipped at its planned time.
+                Text(
+                    "Omitir",
+                    color = Ink.Blue,
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.clip(RoundedCornerShape(50)).clickable(role = Role.Button) {
+                        val d = journal.logDose(next.medicine, next.at, addToCabinet = false, status = DoseStatus.SKIPPED)
+                        undo("${next.medicine.name} omitida") { journal.deleteDose(d.id) }
+                    }.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun TodayTimeline(state: JournalState) {
+private fun TodayTimeline(state: JournalState, onEdit: (Dose) -> Unit) {
     val today = nowLocal().date
     val doses = state.dosesOn(today)
     SectionLabel("Hoy")
@@ -175,7 +190,7 @@ private fun TodayTimeline(state: JournalState) {
         Text("Todavía no registras nada hoy.", color = Ink.Muted)
     }
     doses.forEach { d ->
-        DoseRow(state, d)
+        DoseRow(state, d) { onEdit(d) }
         HairlineDivider()
     }
     state.lowStock.forEach { (m, level) ->
@@ -188,20 +203,26 @@ private fun TodayTimeline(state: JournalState) {
     }
 }
 
+/** One logged dose; tapping it (or the pen) opens "Corregir toma". */
 @Composable
-fun DoseRow(state: JournalState, d: Dose) {
+fun DoseRow(state: JournalState, d: Dose, onEdit: (() -> Unit)? = null) {
     val m = state.medicines[d.medicineId] ?: return
-    MedicineRow(
-        appearance = m.appearance,
-        title = m.displayName,
-        subtitle = d.note?.text ?: d.note?.chips?.firstOrNull(),
-        leading = d.at.hhmm(),
-        trailing = {
-            Text(
-                if (d.status == DoseStatus.TAKEN) "✓ Tomada" else "— Omitida",
-                color = if (d.status == DoseStatus.TAKEN) Ink.Blue else Ink.Muted,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        },
-    )
+    Row(if (onEdit != null) Modifier.fillMaxWidth().clickable(onClick = onEdit) else Modifier.fillMaxWidth()) {
+        MedicineRow(
+            appearance = m.appearance,
+            title = m.displayName,
+            subtitle = noteSummary(d.note),
+            leading = d.at.hhmm(),
+            trailing = {
+                Text(
+                    if (d.status == DoseStatus.TAKEN) "✓ Tomada" else "— Omitida",
+                    color = if (d.status == DoseStatus.TAKEN) Ink.Blue else Ink.Muted,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                if (onEdit != null) {
+                    Icon(NavIcons.Editar, contentDescription = "Corregir toma", tint = Ink.Blue, modifier = Modifier.padding(start = 12.dp).size(20.dp))
+                }
+            },
+        )
+    }
 }
