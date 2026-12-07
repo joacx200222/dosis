@@ -38,6 +38,9 @@ import app.dosis.android.export.PdfExport
 import app.dosis.android.ui.components.SectionLabel
 import app.dosis.android.ui.theme.Ink
 import app.dosis.core.export.JournalReport
+import app.dosis.android.ui.components.LabeledField
+import app.dosis.core.time.parseNumericDate
+import app.dosis.core.time.numericDate
 import app.dosis.core.journal.Journal
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.ReminderLevel
@@ -49,11 +52,12 @@ import kotlinx.datetime.DatePeriod
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
 
-/** Export periods: label and days back (null = since the first logged dose). */
+/** Export periods: label and days back (null = since the first logged dose); RANGE = Desde/Hasta. */
 private enum class Period(val label: String, val days: Int?) {
     MONTH("30 días", 30),
     QUARTER("3 meses", 90),
     ALL("Todo", null),
+    RANGE("Elegir fechas", null),
 }
 
 @Composable
@@ -64,23 +68,33 @@ fun AjustesScreen(journal: Journal, state: JournalState, modifier: Modifier = Mo
     var name by remember { mutableStateOf(settings.name.orEmpty()) }
     var period by remember { mutableStateOf(Period.MONTH) }
     var exporting by remember { mutableStateOf(false) }
+    var fromText by remember { mutableStateOf(nowLocal().date.minus(DatePeriod(days = 29)).numericDate()) }
+    var toText by remember { mutableStateOf(nowLocal().date.numericDate()) }
+    var includeNotes by remember { mutableStateOf(true) }
+    var preview by remember { mutableStateOf<JournalReport?>(null) }
     val data by journal.interactionData.collectAsState()
 
-    fun range(): Pair<LocalDate, LocalDate> {
+    /** The period to export, or null while "Elegir fechas" has a date that is not valid. */
+    fun range(): Pair<LocalDate, LocalDate>? {
         val today = nowLocal().date
+        if (period == Period.RANGE) {
+            val from = parseNumericDate(fromText) ?: return null
+            val to = parseNumericDate(toText) ?: return null
+            return if (from <= to) from to minOf(to, today) else null
+        }
         val from = period.days?.let { today.minus(DatePeriod(days = it - 1)) }
             ?: state.doses.minOfOrNull { it.at.date } ?: today
         return from to today
     }
 
     val createPdf = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        val report = preview
+        preview = null
+        if (uri == null || report == null) return@rememberLauncherForActivityResult
         exporting = true
         scope.launch {
-            val (from, to) = range()
             val ok = withContext(Dispatchers.IO) {
                 runCatching {
-                    val report = JournalReport.build(journal, from, to, nowLocal())
                     context.contentResolver.openOutputStream(uri)!!.use { PdfExport.write(report, it) }
                 }.isSuccess
             }
@@ -133,7 +147,7 @@ fun AjustesScreen(journal: Journal, state: JournalState, modifier: Modifier = Mo
 
         SectionLabel("Exportar PDF")
         Text(
-            "Un resumen para tu médico o farmacéutico: botiquín, horarios, cumplimiento, tomas con notas e interacciones.",
+            "Un resumen para tu médico o farmacéutico: botiquín, horarios, cumplimiento, tomas e interacciones. Lo ves antes de guardarlo.",
             color = Ink.Muted,
             style = MaterialTheme.typography.bodySmall,
         )
@@ -148,15 +162,24 @@ fun AjustesScreen(journal: Journal, state: JournalState, modifier: Modifier = Mo
                 )
             }
         }
+        if (period == Period.RANGE) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                LabeledField("Desde", fromText, { fromText = it }, Modifier.weight(1f), "01/11/2026")
+                LabeledField("Hasta", toText, { toText = it }, Modifier.weight(1f), "30/11/2026")
+            }
+        }
+        ToggleRow("Incluir mis notas", includeNotes) { includeNotes = it }
+        val range = range()
+        if (range == null) Text("Revisa las fechas: día/mes/año, y que Desde sea antes que Hasta.", color = Ink.Pink, style = MaterialTheme.typography.bodySmall)
         Button(
-            onClick = {
-                val (_, to) = range()
-                createPdf.launch("dosis-$to.pdf")
-            },
-            enabled = !exporting,
+            onClick = { range?.let { (from, to) -> preview = JournalReport.build(journal, from, to, nowLocal(), includeNotes) } },
+            enabled = !exporting && range != null,
             colors = ButtonDefaults.buttonColors(containerColor = Ink.Pink),
             modifier = Modifier.padding(top = 8.dp),
-        ) { Text(if (exporting) "Generando…" else "Exportar PDF") }
+        ) { Text(if (exporting) "Generando…" else "Ver vista previa") }
+        preview?.let { r ->
+            ReportPreview(r, onSave = { createPdf.launch("dosis-${range?.second ?: nowLocal().date}.pdf") }, onDismiss = { preview = null })
+        }
 
         SectionLabel("Reloj")
         Text(

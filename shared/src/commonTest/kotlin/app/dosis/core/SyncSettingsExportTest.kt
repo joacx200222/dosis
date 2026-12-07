@@ -126,4 +126,18 @@ class SyncSettingsExportTest {
         val escaped = JournalReport.build(j, LocalDate(2026, 11, 1), LocalDate(2026, 11, 8), LocalDateTime(2026, 11, 8, 22, 0)).toHtml()
         assertTrue(escaped.contains("&lt;b&gt;hola"))
     }
+
+    @Test
+    fun reportCanLeaveNotesOutAndDatesParse() {
+        val j = DemoData.journal()
+        j.addNote("d1", DoseNote(text = "privado"))
+        val r = JournalReport.build(j, LocalDate(2026, 11, 1), LocalDate(2026, 11, 8), LocalDateTime(2026, 11, 8, 22, 0), includeNotes = false)
+        val log = r.sections[2]
+        assertEquals(4, log.header.size)
+        assertTrue(log.rows.all { it.size == 4 })
+        assertTrue(!r.toHtml().contains("privado"))
+        assertEquals(LocalDate(2026, 11, 8), app.dosis.core.time.parseNumericDate("08/11/2026"))
+        assertEquals(LocalDate(2026, 1, 5), app.dosis.core.time.parseNumericDate("5/1/26"))
+        assertEquals(null, app.dosis.core.time.parseNumericDate("31/02/2026"))
+    }
 }

@@ -51,6 +51,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import app.dosis.core.demo.DemoData
 import app.dosis.core.export.JournalReport
+import kotlinx.datetime.LocalDate
+import app.dosis.core.time.parseNumericDate
+import app.dosis.core.time.numericDate
 import app.dosis.core.interactions.InteractionEngine
 import app.dosis.core.journal.Journal
 import app.dosis.core.journal.JournalState
@@ -256,7 +259,7 @@ fun WelcomeWeb(journal: Journal, engine: InteractionEngine) {
     }
 }
 
-private enum class Period(val label: String, val days: Int?) { MONTH("30 días", 30), QUARTER("3 meses", 90), ALL("Todo", null) }
+private enum class Period(val label: String, val days: Int?) { MONTH("30 días", 30), QUARTER("3 meses", 90), ALL("Todo", null), RANGE("Elegir fechas", null) }
 
 @Composable
 fun AjustesWeb(journal: Journal, engine: InteractionEngine, state: JournalState) {
@@ -264,6 +267,10 @@ fun AjustesWeb(journal: Journal, engine: InteractionEngine, state: JournalState)
     var period by remember { mutableStateOf(Period.MONTH) }
     var confirm by remember { mutableStateOf<String?>(null) }
     var printFailed by remember { mutableStateOf(false) }
+    var fromText by remember { mutableStateOf(nowLocal().date.minus(DatePeriod(days = 29)).numericDate()) }
+    var toText by remember { mutableStateOf(nowLocal().date.numericDate()) }
+    var includeNotes by remember { mutableStateOf(true) }
+    var preview by remember { mutableStateOf<JournalReport?>(null) }
     val data by journal.interactionData.collectAsState()
 
     Column(Modifier.widthIn(max = 640.dp)) {
@@ -290,16 +297,53 @@ fun AjustesWeb(journal: Journal, engine: InteractionEngine, state: JournalState)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Period.entries.forEach { p -> Chip(p.label, period == p, Yellow) { period = p } }
         }
+        if (period == Period.RANGE) {
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                WebField("Desde", fromText, { fromText = it }, Modifier.weight(1f), "01/11/2026")
+                WebField("Hasta", toText, { toText = it }, Modifier.weight(1f), "30/11/2026")
+            }
+        }
+        Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            Chip("Incluir mis notas", includeNotes) { includeNotes = !includeNotes }
+        }
+        val now = nowLocal()
+        val range: Pair<LocalDate, LocalDate>? = if (period == Period.RANGE) {
+            val f = parseNumericDate(fromText)
+            val t = parseNumericDate(toText)
+            if (f != null && t != null && f <= t) f to minOf(t, now.date) else null
+        } else {
+            (period.days?.let { now.date.minus(DatePeriod(days = it - 1)) } ?: state.doses.minOfOrNull { it.at.date } ?: now.date) to now.date
+        }
+        if (range == null) Text("Revisa las fechas: día/mes/año, y que Desde sea antes que Hasta.", color = Pink, fontSize = 13.sp)
         Button(
-            onClick = {
-                val now = nowLocal()
-                val from = period.days?.let { now.date.minus(DatePeriod(days = it - 1)) }
-                    ?: state.doses.minOfOrNull { it.at.date } ?: now.date
-                printFailed = !printHtml(JournalReport.build(journal, from, now.date, now).toHtml())
-            },
+            onClick = { range?.let { (f, t) -> preview = JournalReport.build(journal, f, t, now, includeNotes) } },
+            enabled = range != null,
             colors = ButtonDefaults.buttonColors(containerColor = Pink),
             modifier = Modifier.padding(top = 12.dp),
-        ) { Text("Exportar PDF") }
+        ) { Text("Ver vista previa") }
+        preview?.let { r ->
+            WebModal({ preview = null }) {
+                Text("VISTA PREVIA", color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text(r.title, fontSize = 26.sp, fontWeight = FontWeight.Black, color = Blue, modifier = Modifier.padding(top = 8.dp))
+                Text(r.subtitle, color = Muted, fontSize = 13.sp)
+                r.sections.forEach { sec ->
+                    Text(sec.title.uppercase(), color = Blue, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp, modifier = Modifier.padding(top = 16.dp, bottom = 4.dp))
+                    if (sec.rows.isEmpty()) Text(sec.empty, color = Muted, fontSize = 13.sp)
+                    Row { sec.header.forEachIndexed { i, h -> Text(h, Modifier.weight(sec.widths[i]).padding(end = 8.dp), fontWeight = FontWeight.Bold, fontSize = 12.sp) } }
+                    sec.rows.take(6).forEach { row ->
+                        Row { row.forEachIndexed { i, c -> Text(c, Modifier.weight(sec.widths[i]).padding(end = 8.dp, top = 2.dp), fontSize = 12.sp, maxLines = 2) } }
+                    }
+                    if (sec.rows.size > 6) Text("… y ${sec.rows.size - 6} filas más", color = Muted, fontSize = 12.sp)
+                }
+                Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Button(
+                        onClick = { printFailed = !printHtml(r.toHtml()); preview = null },
+                        colors = ButtonDefaults.buttonColors(containerColor = Pink),
+                    ) { Text("Guardar PDF") }
+                    OutlinedButton(onClick = { preview = null }) { Text("Cancelar") }
+                }
+            }
+        }
         if (printFailed) Text("El navegador no dejó abrir la impresión.", color = Pink, fontSize = 13.sp)
 
         SectionTitle("Tus datos")

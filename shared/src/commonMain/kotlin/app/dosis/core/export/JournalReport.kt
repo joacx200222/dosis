@@ -71,8 +71,11 @@ data class JournalReport(
     private fun esc(s: String) = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     companion object {
-        /** Doses logged from [from] to [to] (inclusive), plus the cabinet as it is now. */
-        fun build(journal: Journal, from: LocalDate, to: LocalDate, now: LocalDateTime): JournalReport {
+        /**
+         * Doses logged from [from] to [to] (inclusive), plus the cabinet as it is now.
+         * [includeNotes] = false leaves the notes (mood, how it went) out of the dose log.
+         */
+        fun build(journal: Journal, from: LocalDate, to: LocalDate, now: LocalDateTime, includeNotes: Boolean = true): JournalReport {
             val state = journal.state.value
             val who = state.settings.name?.takeIf { it.isNotBlank() }
             val start = from.atTime(LocalTime(0, 0))
@@ -117,8 +120,8 @@ data class JournalReport(
             )
 
             val log = ReportSection(
-                title = "Registro de tomas",
-                header = listOf("Fecha", "Hora", "Medicina", "Estado", "Nota"),
+                title = if (includeNotes) "Registro de tomas" else "Registro de tomas (sin notas)",
+                header = listOf("Fecha", "Hora", "Medicina", "Estado") + if (includeNotes) listOf("Nota") else emptyList(),
                 rows = state.doses.filter { it.at in start..end }.sortedBy { it.at }.map { d ->
                     val m = state.medicines[d.medicineId]
                     val note = d.note?.let { n ->
@@ -133,10 +136,9 @@ data class JournalReport(
                         d.at.hhmm(),
                         (m?.displayName ?: "?") + (d.amount?.let { " ($it)" } ?: ""),
                         if (d.status == DoseStatus.TAKEN) "Tomada" else "Omitida",
-                        note,
-                    )
+                    ) + if (includeNotes) listOf(note) else emptyList()
                 },
-                widths = listOf(0.8f, 0.5f, 1.4f, 0.6f, 1.7f),
+                widths = if (includeNotes) listOf(0.8f, 0.5f, 1.4f, 0.6f, 1.7f) else listOf(0.8f, 0.5f, 2.2f, 0.8f),
                 empty = "No hay tomas registradas en este periodo.",
             )
 

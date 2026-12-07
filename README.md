@@ -127,14 +127,14 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 54 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 55 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
 | Android: Hoy, registro con avisos después de registrar, Historial, Botiquín, Ajustes, bienvenida, diseño para tableta | ✅ |
 | Constancia por medicina (7, 30 o 90 días) e Historial por mes o semana | ✅ celular, tableta y web |
 | Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
-| Exportar PDF (botiquín, cumplimiento, tomas con notas, interacciones) | ✅ celular (PDF) y web (imprimir) |
+| Exportar PDF (botiquín, cumplimiento, tomas con o sin notas, interacciones) con vista previa y fechas Desde/Hasta | ✅ celular (PDF) y web (imprimir) |
 | Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |
 | Wear OS: registrar desde recientes o por voz, avisos cortos, Hoy, tile, complicación con la próxima toma o anillo "2/3", recordatorios propios con Posponer 10 min | ✅ |
 | Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |

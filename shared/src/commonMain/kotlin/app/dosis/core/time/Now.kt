@@ -51,3 +51,13 @@ fun parseHhmm(text: String): kotlinx.datetime.LocalTime? {
     val min = m.groupValues[2].toInt()
     return if (h in 0..23 && min in 0..59) kotlinx.datetime.LocalTime(h, min) else null
 }
+
+/** "08/11/2026" or "8/11/26" → the date; null if it is not a real day. */
+fun parseNumericDate(text: String): kotlinx.datetime.LocalDate? {
+    val parts = text.trim().split('/', '-', '.')
+    if (parts.size != 3) return null
+    val d = parts[0].toIntOrNull() ?: return null
+    val m = parts[1].toIntOrNull() ?: return null
+    val y = parts[2].toIntOrNull()?.let { if (it < 100) 2000 + it else it } ?: return null
+    return runCatching { kotlinx.datetime.LocalDate(y, m, d) }.getOrNull()
+}
