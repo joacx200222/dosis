@@ -47,10 +47,29 @@ data class Medicine(
     val displayName: String get() = if (strength.isNullOrBlank()) name else "$name $strength"
 }
 
+/**
+ * What you said you had ("Tengo 14") and when. The current amount is never stored: it is this count
+ * plus refills minus doses logged after [countedAt] (see [app.dosis.core.journal.JournalState.stockOf]),
+ * so a dose logged on the watch and a refill on the phone both count after they sync.
+ */
 @Serializable
-data class Stock(val remaining: Int, val alertAt: Int) {
+data class Stock(
+    /** The count when you last set it. */
+    val remaining: Int,
+    /** Warn when this many or fewer are left. */
+    val alertAt: Int,
+    /** Epoch millis of that count. 0 only in files written before derived stock (the codec fills it). */
+    val countedAt: Long = 0,
+)
+
+/** The derived amount left of a medicine right now. */
+data class StockLevel(val remaining: Int, val alertAt: Int) {
     val isLow: Boolean get() = remaining <= alertAt
 }
+
+/** "+ Reponer": [amount] more units of a medicine, added at epoch millis [at]. */
+@Serializable
+data class Refill(val id: String, val medicineId: String, val amount: Int, val at: Long)
 
 @Serializable
 enum class ReminderLevel {
@@ -115,6 +134,8 @@ data class Dose(
     val note: DoseNote? = null,
     /** Epoch millis of the last change (e.g. a note added later); the newer copy wins on merge. */
     val updatedAt: Long = 0,
+    /** Epoch millis when it was logged (never changes); decides whether it lowers the stock count. */
+    val loggedAt: Long = 0,
 )
 
 /** App preferences, saved and synced with the journal. */

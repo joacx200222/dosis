@@ -72,7 +72,8 @@ class ScheduleAndJournalTest {
     fun takingADoseLowersStock() {
         val journal = DemoData.journal()
         journal.logDose(DemoData.omeprazol, LocalDateTime(2026, 11, 8, 20, 0), addToCabinet = true)
-        assertEquals(3, journal.state.value.medicines.getValue("ome").stock?.remaining)
+        val s = journal.state.value
+        assertEquals(3, s.stockOf(s.medicines.getValue("ome"))?.remaining)
     }
 
     @Test

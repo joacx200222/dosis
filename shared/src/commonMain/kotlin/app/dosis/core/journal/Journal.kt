@@ -8,7 +8,10 @@ import app.dosis.core.model.Dose
 import app.dosis.core.model.DoseNote
 import app.dosis.core.model.DoseStatus
 import app.dosis.core.model.Medicine
+import app.dosis.core.model.Refill
 import app.dosis.core.model.Settings
+import app.dosis.core.model.Stock
+import app.dosis.core.model.StockLevel
 import app.dosis.core.schedule.ScheduleCalculator
 import app.dosis.core.schedule.ScheduledDose
 import app.dosis.core.search.MedicineSuggester
@@ -25,6 +28,14 @@ data class JournalState(
     val medicines: Map<String, Medicine> = emptyMap(),
     val doses: List<Dose> = emptyList(),
     val settings: Settings = Settings(),
+    /** "+ Reponer" events; kept as separate entries so refills on two devices both count. */
+    val refills: List<Refill> = emptyList(),
+    /**
+     * Tombstones: id of a deleted medicine, dose or refill → epoch millis of the deletion. They travel
+     * with the journal so a merge doesn't bring back what another device deleted. A copy edited after
+     * the deletion (e.g. "Deshacer") has a newer updatedAt and wins.
+     */
+    val deleted: Map<String, Long> = emptyMap(),
 ) {
     val cabinet: List<Medicine> get() = medicines.values.filter { it.inCabinet }.sortedBy { it.name }
     val oneOffs: List<Medicine> get() = medicines.values.filterNot { it.inCabinet }.sortedBy { it.name }
@@ -38,12 +49,27 @@ data class JournalState(
             .distinctBy { it.id }
             .take(limit)
 
+    /** How many are left: the last count, plus refills and minus doses taken after it. Null = not tracked. */
+    fun stockOf(medicine: Medicine): StockLevel? {
+        val stock = medicine.stock ?: return null
+        val taken = doses.count { it.medicineId == medicine.id && it.status == DoseStatus.TAKEN && it.loggedAt > stock.countedAt }
+        val added = refills.filter { it.medicineId == medicine.id && it.at > stock.countedAt }.sumOf { it.amount }
+        return StockLevel((stock.remaining + added - taken).coerceAtLeast(0), stock.alertAt)
+    }
+
+    /** Cabinet medicines at or below their warning amount. */
+    val lowStock: List<Pair<Medicine, StockLevel>>
+        get() = cabinet.mapNotNull { m -> stockOf(m)?.takeIf { it.isLow }?.let { m to it } }
+
     /**
-     * Union of two copies of the journal (phone, watch, web). Nothing is ever lost: every dose and
-     * medicine from both sides is kept, and when both have the same id the newer updatedAt wins
-     * (ties keep this side). Merging is idempotent, so syncing the result back changes nothing.
+     * Union of two copies of the journal (phone, watch, web). Every dose, medicine and refill from both
+     * sides is kept unless one side deleted it later; when both have the same id the newer updatedAt
+     * wins (ties keep this side). Merging is idempotent, so syncing the result back changes nothing.
      */
     fun mergedWith(other: JournalState): JournalState {
+        val tombs = HashMap(deleted)
+        for ((id, at) in other.deleted) if (at > (tombs[id] ?: Long.MIN_VALUE)) tombs[id] = at
+
         val meds = HashMap(medicines)
         for ((id, m) in other.medicines) {
             val mine = meds[id]
@@ -55,8 +81,28 @@ data class JournalState(
             val mine = doseById[d.id]
             if (mine == null || d.updatedAt > mine.updatedAt) doseById[d.id] = d
         }
+        val refillById = LinkedHashMap<String, Refill>()
+        (refills + other.refills).forEach { refillById.getOrPut(it.id) { it } }
+
         val mergedSettings = if (other.settings.updatedAt > settings.updatedAt) other.settings else settings
-        return JournalState(meds, doseById.values.sortedWith(compareBy({ it.at }, { it.id })), mergedSettings)
+        return JournalState(
+            medicines = meds,
+            doses = doseById.values.sortedWith(compareBy({ it.at }, { it.id })),
+            settings = mergedSettings,
+            refills = refillById.values.sortedWith(compareBy({ it.at }, { it.id })),
+            deleted = tombs,
+        ).withoutDeleted()
+    }
+
+    /** Drops whatever a tombstone outdates. */
+    internal fun withoutDeleted(): JournalState {
+        if (deleted.isEmpty()) return this
+        fun alive(id: String, changedAt: Long): Boolean = (deleted[id] ?: Long.MIN_VALUE) < changedAt
+        return copy(
+            medicines = medicines.filter { (id, m) -> alive(id, m.updatedAt) },
+            doses = doses.filter { alive(it.id, it.updatedAt) },
+            refills = refills.filter { alive(it.id, it.at) },
+        )
     }
 }
 
@@ -163,20 +209,69 @@ class Journal(
                 ?: medicine.copy(id = newId())
         } else medicine
         val now = clock()
-        val dose = Dose(newId(), med.id, at, status, amount, updatedAt = now)
+        val dose = Dose(newId(), med.id, at, status, amount, updatedAt = now, loggedAt = now)
         _state.update { s ->
-            val existing = s.medicines[med.id] ?: med
-            val updated = existing.copy(
-                inCabinet = existing.inCabinet || addToCabinet,
-                stock = existing.stock?.let {
-                    if (status == DoseStatus.TAKEN) it.copy(remaining = (it.remaining - 1).coerceAtLeast(0)) else it
-                },
-                updatedAt = now,
-            )
-            s.copy(medicines = s.medicines + (updated.id to updated), doses = s.doses + dose)
+            val existing = s.medicines[med.id]
+            // The stock count isn't touched: it is derived from the doses (see JournalState.stockOf).
+            val meds = when {
+                existing == null -> s.medicines + (med.id to med.copy(inCabinet = med.inCabinet || addToCabinet, updatedAt = now))
+                addToCabinet && !existing.inCabinet -> s.medicines + (med.id to existing.copy(inCabinet = true, updatedAt = now))
+                else -> s.medicines
+            }
+            s.copy(medicines = meds, doses = s.doses + dose)
         }
         return dose
     }
+
+    /** "Corrige con calma": new time, status, amount or note for a dose already logged. */
+    fun updateDose(dose: Dose) = _state.update { s ->
+        val old = s.doses.firstOrNull { it.id == dose.id } ?: return@update s
+        val changed = dose.copy(medicineId = old.medicineId, loggedAt = old.loggedAt, updatedAt = stamp(s, dose.id))
+        s.copy(doses = s.doses.map { if (it.id == dose.id) changed else it }.sortedWith(compareBy({ it.at }, { it.id })))
+    }
+
+    /** Deletes a dose and returns it, so "Deshacer" can hand it to [restoreDose]. */
+    fun deleteDose(doseId: String): Dose? {
+        val dose = _state.value.doses.firstOrNull { it.id == doseId } ?: return null
+        _state.update { s -> s.copy(deleted = s.deleted + (doseId to clock())).withoutDeleted() }
+        return dose
+    }
+
+    /** Undoes [deleteDose]: the dose comes back newer than its tombstone, on every device. */
+    fun restoreDose(dose: Dose) = _state.update { s ->
+        if (s.doses.any { it.id == dose.id }) return@update s
+        val back = dose.copy(updatedAt = stamp(s, dose.id))
+        s.copy(doses = (s.doses + back).sortedWith(compareBy({ it.at }, { it.id })))
+    }
+
+    /** "Borrar medicina y su historial": the medicine, its doses and its refills. Can't be undone. */
+    fun deleteMedicine(medicineId: String) = _state.update { s ->
+        val now = clock()
+        val ids = listOf(medicineId) +
+            s.doses.filter { it.medicineId == medicineId }.map { it.id } +
+            s.refills.filter { it.medicineId == medicineId }.map { it.id }
+        s.copy(deleted = s.deleted + ids.associateWith { now }).withoutDeleted()
+    }
+
+    /**
+     * "Tengo" / "Avisarme al quedar": a new count from now on. [remaining] null stops counting.
+     * Doses already logged don't lower the new count; later ones do.
+     */
+    fun setStock(medicineId: String, remaining: Int?, alertAt: Int) = _state.update { s ->
+        val m = s.medicines[medicineId] ?: return@update s
+        val now = stamp(s, medicineId)
+        val stock = remaining?.let { Stock(it.coerceAtLeast(0), alertAt.coerceAtLeast(0), countedAt = now) }
+        s.copy(medicines = s.medicines + (m.id to m.copy(stock = stock, updatedAt = now)))
+    }
+
+    /** "+ Reponer": adds [amount] to what's left. */
+    fun refill(medicineId: String, amount: Int) = _state.update { s ->
+        if (amount <= 0 || s.medicines[medicineId]?.stock == null) return@update s
+        s.copy(refills = s.refills + Refill(newId(), medicineId, amount, clock()))
+    }
+
+    /** A change time newer than any tombstone for [id], so an edit or undo always survives a merge. */
+    private fun stamp(s: JournalState, id: String): Long = maxOf(clock(), (s.deleted[id] ?: 0) + 1)
 
     fun addNote(doseId: String, note: DoseNote) = _state.update { s ->
         val now = clock()

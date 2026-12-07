@@ -93,7 +93,7 @@ python -I tools/build_interactions.py tools/raw data/generated/interactions.tsv
 ## Sincronización con el reloj
 
 - El teléfono y el reloj guardan cada uno su copia del diario (`files/journal.json`), así el reloj funciona sin el teléfono cerca.
-- Cuando están conectados, cada uno publica su diario completo en el Wear Data Layer (`/journal`, como Asset, sin límite de tamaño) y fusiona el del otro: se juntan todas las tomas y, si una medicina cambió en los dos, gana la copia más reciente (`updatedAt`). Fusionar dos veces no cambia nada, así que las copias convergen y se quedan quietas.
+- Cuando están conectados, cada uno publica su diario completo en el Wear Data Layer (`/journal`, como Asset, sin límite de tamaño) y fusiona el del otro: se juntan todas las tomas y, si una medicina cambió en los dos, gana la copia más reciente (`updatedAt`). Fusionar dos veces no cambia nada, así que las copias convergen y se quedan quietas. Lo que se borra deja una marca con su hora, así que no vuelve cuando el otro dispositivo todavía lo tiene; "Deshacer" lo guarda de nuevo con una hora posterior y gana. Las existencias no se guardan como número: se calculan con el último conteo ("Tengo"), más lo repuesto y menos las tomas registradas después, así que una toma en el reloj y una reposición en el teléfono cuentan las dos.
 - **Tile** del reloj: la próxima toma, cuántas tomaste hoy y un botón **Registrar**. **Complicación** para cualquier esfera: la hora de la próxima toma (corta) o la medicina y la hora (larga).
 - Las dos apps tienen que estar firmadas con la misma clave (en depuración, la de esta máquina).
 
@@ -127,7 +127,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 43 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 50 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |

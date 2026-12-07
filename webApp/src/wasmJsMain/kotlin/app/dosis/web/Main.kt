@@ -270,13 +270,13 @@ private fun HoyWeb(journal: Journal, state: JournalState, onPick: (Medicine) -> 
                     }
                     Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
                 }
-                state.cabinet.filter { it.stock?.isLow == true }.forEach { m ->
+                state.lowStock.forEach { (m, level) ->
                     Text(
-                        "${m.name} · quedan ${m.stock!!.remaining}",
+                        "${m.name} · quedan ${level.remaining}",
                         fontSize = 28.sp, fontWeight = FontWeight.Black, letterSpacing = (-1).sp,
                         modifier = Modifier.padding(top = 28.dp),
                     )
-                    Text("Avisarme al quedar ${m.stock!!.alertAt}", color = Muted, fontSize = 13.sp)
+                    Text("Avisarme al quedar ${level.alertAt}", color = Muted, fontSize = 13.sp)
                 }
             }
         }
@@ -362,7 +362,7 @@ private fun Botiquin(journal: Journal, state: JournalState) {
                 Column {
                     Text(m.displayName, fontSize = 20.sp, fontWeight = FontWeight.Black)
                     app.dosis.core.schedule.ScheduleText.summary(m.treatment)?.let { Text(it, color = Muted, fontSize = 13.sp) }
-                    m.stock?.let { Text("Quedan ${it.remaining}", color = Blue, fontSize = 13.sp) }
+                    state.stockOf(m)?.let { Text("Quedan ${it.remaining}", color = Blue, fontSize = 13.sp) }
                 }
             }
         }

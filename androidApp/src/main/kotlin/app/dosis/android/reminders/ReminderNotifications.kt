@@ -83,7 +83,7 @@ object ReminderNotifications {
             ReminderKind.DUE -> "Programada a las ${scheduledAt.hhmm()}."
             ReminderKind.FOLLOW_UP -> "Era a las ${scheduledAt.hhmm()}. Regístrala para no olvidarte."
         }
-        val details = listOfNotNull(text, warningLine(med), stockLine(med)).joinToString("\n")
+        val details = listOfNotNull(text, warningLine(med), stockLine(state, med)).joinToString("\n")
 
         val open = PendingIntent.getActivity(
             context, notifId, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -163,6 +163,6 @@ object ReminderNotifications {
         return if (parts.isEmpty()) null else "Grave " + parts.joinToString(" y ") + "."
     }
 
-    private fun stockLine(med: Medicine): String? =
-        med.stock?.takeIf { it.isLow }?.let { "Te quedan ${it.remaining}; toca reponer." }
+    private fun stockLine(state: JournalState, med: Medicine): String? =
+        state.stockOf(med)?.takeIf { it.isLow }?.let { "Te quedan ${it.remaining}; toca reponer." }
 }

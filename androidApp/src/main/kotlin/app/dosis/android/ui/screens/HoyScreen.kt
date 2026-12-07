@@ -178,9 +178,9 @@ private fun TodayTimeline(state: JournalState) {
         DoseRow(state, d)
         HairlineDivider()
     }
-    state.cabinet.filter { it.stock?.isLow == true }.forEach { m ->
+    state.lowStock.forEach { (m, level) ->
         Text(
-            "Te quedan ${m.stock!!.remaining} de ${m.name}",
+            "Te quedan ${level.remaining} de ${m.name}",
             color = Ink.Blue,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(top = 12.dp),

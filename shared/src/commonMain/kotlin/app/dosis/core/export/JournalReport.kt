@@ -88,7 +88,7 @@ data class JournalReport(
                         m.displayName,
                         ingredients(m),
                         ScheduleText.summary(m.treatment) ?: "Sin horario",
-                        m.stock?.remaining?.toString() ?: "—",
+                        state.stockOf(m)?.remaining?.toString() ?: "—",
                     )
                 },
                 widths = listOf(1.2f, 1.2f, 1.6f, 0.5f),

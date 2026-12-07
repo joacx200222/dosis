@@ -66,14 +66,14 @@ fun BotiquinScreen(journal: Journal, state: JournalState, twoPane: Boolean, modi
         Row(modifier.fillMaxSize().padding(32.dp), horizontalArrangement = Arrangement.spacedBy(48.dp)) {
             list(Modifier.weight(1f).verticalScroll(rememberScrollState()))
             Column(Modifier.weight(1.3f).verticalScroll(rememberScrollState())) {
-                (selected ?: state.cabinet.firstOrNull())?.let { MedicineDetail(journal, it) }
+                (selected ?: state.cabinet.firstOrNull())?.let { MedicineDetail(journal, state, it) }
             }
         }
     } else {
         Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
             if (selected != null) {
                 TextButton(onClick = { selectedId = null }) { Text("← Botiquín") }
-                MedicineDetail(journal, selected)
+                MedicineDetail(journal, state, selected)
             } else {
                 list(Modifier)
             }
@@ -82,7 +82,7 @@ fun BotiquinScreen(journal: Journal, state: JournalState, twoPane: Boolean, modi
 }
 
 @Composable
-private fun MedicineDetail(journal: Journal, medicine: Medicine) {
+private fun MedicineDetail(journal: Journal, state: JournalState, medicine: Medicine) {
     var styling by remember(medicine.id) { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Pill(medicine.appearance, height = 56.dp, modifier = Modifier.clickable { styling = true })
@@ -99,7 +99,7 @@ private fun MedicineDetail(journal: Journal, medicine: Medicine) {
     Text(medicine.name, style = MaterialTheme.typography.displayLarge)
     medicine.strength?.let { Text(it, style = MaterialTheme.typography.headlineMedium) }
     summary(medicine)?.let { Text(it, color = Ink.Muted, modifier = Modifier.padding(top = 4.dp)) }
-    medicine.stock?.let {
+    state.stockOf(medicine)?.let {
         Spacer(Modifier.height(16.dp))
         Text("Quedan ${it.remaining}", style = MaterialTheme.typography.headlineMedium)
         Text("Avisarme al quedar ${it.alertAt}", style = MaterialTheme.typography.bodySmall, color = Ink.Muted)
@@ -126,8 +126,7 @@ private fun MedicineDetail(journal: Journal, medicine: Medicine) {
     }
 
     val data by journal.interactionData.collectAsState()
-    val cabinet by journal.state.collectAsState()
-    InteractionSections(remember(medicine, data, cabinet) { journal.preview(medicine) })
+    InteractionSections(remember(medicine, data, state.cabinet) { journal.preview(medicine) })
 }
 
 private fun summary(m: Medicine): String? = ScheduleText.summary(m.treatment)
