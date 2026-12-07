@@ -32,6 +32,7 @@ dependencies {
     implementation(project(":shared"))
     implementation(project(":sync"))
     implementation(libs.wear.tiles)
+    implementation(libs.wear.phone.interactions)
     implementation(libs.wear.protolayout)
     implementation(libs.wear.protolayout.expression)
     implementation(libs.wear.complications.data.source)

@@ -14,6 +14,7 @@ wearTiles = "1.4.1"
 wearProtolayout = "1.2.1"
 wearComplications = "1.2.1"
 concurrentFutures = "1.2.0"
+wearPhoneInteractions = "1.1.0"
 
 compileSdk = "36"
 minSdkPhone = "26"
@@ -36,6 +37,7 @@ compose-foundation = { module = "androidx.compose.foundation:foundation" }
 
 wear-compose-material3 = { module = "androidx.wear.compose:compose-material3", version.ref = "wearCompose" }
 wear-compose-foundation = { module = "androidx.wear.compose:compose-foundation", version.ref = "wearCompose" }
+wear-phone-interactions = { module = "androidx.wear:wear-phone-interactions", version.ref = "wearPhoneInteractions" }
 wear-tiles = { module = "androidx.wear.tiles:tiles", version.ref = "wearTiles" }
 wear-protolayout = { module = "androidx.wear.protolayout:protolayout", version.ref = "wearProtolayout" }
 wear-protolayout-expression = { module = "androidx.wear.protolayout:protolayout-expression", version.ref = "wearProtolayout" }

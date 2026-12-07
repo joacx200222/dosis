@@ -1,10 +1,12 @@
 package app.dosis.wear
 
 import app.dosis.core.model.DoseStatus
+import app.dosis.core.schedule.ReminderPlanner
 import app.dosis.core.time.hhmm
 import app.dosis.core.time.nowLocal
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.atTime
 import kotlinx.datetime.toInstant
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
@@ -15,6 +17,8 @@ data class NextDoseInfo(
     val medicine: String?,
     val time: String?,
     val takenToday: Int,
+    /** Doses planned for today by every schedule in the cabinet (the "2/3" ring). */
+    val plannedToday: Int,
     /** When this stops being true (the planned time passes); null = nothing planned. */
     val validUntil: LocalDateTime?,
 ) {
@@ -23,8 +27,12 @@ data class NextDoseInfo(
             val now = nowLocal()
             val journal = WearGraph.journal
             val next = journal.nextDose(now)
-            val taken = journal.state.value.dosesOn(now.date).count { it.status == DoseStatus.TAKEN }
-            return NextDoseInfo(next?.medicine?.displayName, next?.at?.hhmm(), taken, next?.at)
+            val state = journal.state.value
+            val taken = state.dosesOn(now.date).count { it.status == DoseStatus.TAKEN }
+            val planned = state.cabinet.sumOf {
+                ReminderPlanner.plannedBetween(it, now.date.atTime(0, 0), now.date.atTime(23, 59, 59)).size
+            }
+            return NextDoseInfo(next?.medicine?.displayName, next?.at?.hhmm(), taken, planned, next?.at)
         }
 
         /** How long until the tile should ask again: just after the next dose, at least 1 min, at most 1 h. */

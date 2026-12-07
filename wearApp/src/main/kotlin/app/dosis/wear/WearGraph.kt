@@ -14,7 +14,10 @@ import app.dosis.core.journal.JournalCodec
 import app.dosis.core.journal.JournalState
 import app.dosis.sync.JournalSync
 import app.dosis.wear.complication.NextDoseComplicationService
+import app.dosis.wear.reminders.WearReminders
 import app.dosis.wear.tile.DosisTileService
+import androidx.wear.phone.interactions.notifications.BridgingConfig
+import androidx.wear.phone.interactions.notifications.BridgingManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -51,10 +54,13 @@ object WearGraph {
     @OptIn(FlowPreview::class)
     fun init(context: Context) {
         app = context.applicationContext
+        // The watch shows its own reminders (WearReminders); don't also mirror the phone's.
+        runCatching { BridgingManager.fromContext(app).setConfig(BridgingConfig.Builder(app, false).build()) }
         scope.launch {
             journal.state.collect { state ->
                 save(state)
                 refreshSurfaces()
+                WearReminders.reschedule(app, state)
             }
         }
         scope.launch {

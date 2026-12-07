@@ -1,6 +1,12 @@
 package app.dosis.wear
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -57,12 +63,17 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WearGraph.loadInteractionData()
+        // Reminders on the watch need this on Wear OS 4+ (Android 13+).
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
+        }
         setContent { WearApp(WearGraph.journal) }
     }
 }
 
 private sealed interface WearScreen {
     data object Register : WearScreen
+    data class Search(val query: String) : WearScreen
     data class Logged(val report: InteractionReport) : WearScreen
 }
 
@@ -71,10 +82,13 @@ fun WearApp(journal: Journal) {
     var screen by remember { mutableStateOf<WearScreen>(WearScreen.Register) }
     AppScaffold(modifier = Modifier.background(WatchBg)) {
         when (val s = screen) {
-            WearScreen.Register -> RegisterScreen(journal) { med ->
-                val report = journal.preview(med)
+            WearScreen.Register -> RegisterScreen(journal, onSearch = { screen = WearScreen.Search(it) }) { med ->
                 journal.logDose(med, nowLocal(), addToCabinet = true)
-                screen = WearScreen.Logged(report)
+                screen = WearScreen.Logged(journal.preview(journal.state.value.medicines[med.id] ?: med))
+            }
+            is WearScreen.Search -> SearchScreen(journal, s.query, onBack = { screen = WearScreen.Register }) { med ->
+                journal.logDose(med, nowLocal(), addToCabinet = true)
+                screen = WearScreen.Logged(journal.preview(journal.state.value.medicines[med.id] ?: med))
             }
             is WearScreen.Logged -> LoggedScreen(s.report) { screen = WearScreen.Register }
         }
@@ -82,9 +96,12 @@ fun WearApp(journal: Journal) {
 }
 
 @Composable
-private fun RegisterScreen(journal: Journal, onLog: (Medicine) -> Unit) {
+private fun RegisterScreen(journal: Journal, onSearch: (String) -> Unit, onLog: (Medicine) -> Unit) {
     val state by journal.state.collectAsState()
     val listState = rememberScalingLazyListState()
+    val voice = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()?.takeIf { it.isNotBlank() }?.let(onSearch)
+    }
     val recent = state.recent(3).ifEmpty { state.cabinet.take(3) }
     val next = journal.nextDose(nowLocal())
 
@@ -117,13 +134,32 @@ private fun RegisterScreen(journal: Journal, onLog: (Medicine) -> Unit) {
                     }
                 }
             }
+            item {
+                Button(
+                    onClick = {
+                        voice.launch(
+                            Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es")
+                                .putExtra(RecognizerIntent.EXTRA_PROMPT, "¿Qué tomaste?"),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(),
+                    border = ButtonDefaults.outlinedButtonBorder(enabled = true),
+                ) { Text("Buscar por voz", color = Color.White) }
+            }
             next?.let {
                 item {
                     Text("Próxima: ${it.medicine.name} ${it.at.hhmm()}", color = Yellow, fontSize = 12.sp)
                 }
             }
             item { Text("Hoy", fontWeight = FontWeight.Bold, color = Color.White, modifier = Modifier.padding(top = 8.dp)) }
-            state.dosesOn(nowLocal().date).forEach { d ->
+            val today = state.dosesOn(nowLocal().date)
+            if (today.isEmpty()) {
+                item { Text("Nada registrado hoy.", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp) }
+            }
+            today.forEach { d ->
                 item {
                     val m = state.medicines[d.medicineId]
                     Text(
@@ -137,7 +173,32 @@ private fun RegisterScreen(journal: Journal, onLog: (Medicine) -> Unit) {
     }
 }
 
-/** Short warning list; full detail lives on the phone. */
+/** What the voice search heard: matches from the cabinet and the catalog, or log it as said. */
+@Composable
+private fun SearchScreen(journal: Journal, query: String, onBack: () -> Unit, onLog: (Medicine) -> Unit) {
+    val listState = rememberScalingLazyListState()
+    val matches = remember(query) { journal.suggest(query).take(5) }
+    ScreenScaffold(scrollState = listState) {
+        ScalingLazyColumn(state = listState, modifier = Modifier.fillMaxSize().background(WatchBg)) {
+            item { Text("«$query»", fontWeight = FontWeight.Bold, color = Color.White, textAlign = TextAlign.Center) }
+            matches.forEach { med ->
+                item {
+                    Button(onClick = { onLog(med) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.filledTonalButtonColors()) {
+                        Text(med.displayName, color = Color.White)
+                    }
+                }
+            }
+            item {
+                Button(onClick = { onLog(journal.resolve(query)) }, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Pink)) {
+                    Text("Registrar «${query.trim()}»", color = Color.White)
+                }
+            }
+            item { Button(onClick = onBack, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.filledTonalButtonColors()) { Text("Volver") } }
+        }
+    }
+}
+
+/** Short warning list, right after logging; full detail lives on the phone. */
 @Composable
 private fun LoggedScreen(report: InteractionReport, onDone: () -> Unit) {
     val listState = rememberScalingLazyListState()

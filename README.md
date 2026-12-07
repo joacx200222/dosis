@@ -136,7 +136,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 | Apariencia de la pastilla (forma y tintas) | ✅ celular y web |
 | Exportar PDF (botiquín, cumplimiento, tomas con notas, interacciones) | ✅ celular (PDF) y web (imprimir) |
 | Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |
-| Wear OS: registrar desde recientes, avisos cortos, Hoy, tile y complicación con la próxima toma | ✅ |
+| Wear OS: registrar desde recientes o por voz, avisos cortos, Hoy, tile, complicación con la próxima toma o anillo "2/3", recordatorios propios con Posponer 10 min | ✅ |
 | Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |
 
 ## Próximos pasos
