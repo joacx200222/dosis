@@ -55,7 +55,7 @@ internal val PillShape.label: String
         PillShape.ROUND -> "Redonda"
         PillShape.OVAL -> "Ovalada"
         PillShape.CAPSULE -> "Cápsula"
-        PillShape.LIQUID -> "Jarabe"
+        PillShape.LIQUID -> "Líquido"
         PillShape.INJECTION -> "Inyección"
         PillShape.DROPS -> "Gotas"
     }
@@ -67,6 +67,7 @@ internal val InkColor.label: String
         InkColor.YELLOW -> "Amarillo"
         InkColor.BLACK -> "Negro"
         InkColor.GRAY -> "Gris"
+        InkColor.WHITE -> "Blanca"
     }
 
 /** How the medicine looks in every list: shape and riso ink (two inks for a capsule). */
@@ -127,7 +128,7 @@ fun PillAppearanceSheet(medicine: Medicine, onSave: (PillAppearance) -> Unit, on
 @Composable
 private fun InkSwatches(selected: InkColor, onPick: (InkColor) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-        InkColor.entries.forEach { ink ->
+        InkColor.choices.forEach { ink ->
             val isSelected = ink == selected
             Box(
                 Modifier
@@ -135,6 +136,7 @@ private fun InkSwatches(selected: InkColor, onPick: (InkColor) -> Unit) {
                     .border(if (isSelected) 3.dp else 0.dp, if (isSelected) Ink.Text else Color.Transparent, CircleShape)
                     .padding(5.dp)
                     .background(Color(DosisPalette.ink(ink)), CircleShape)
+                    .then(if (DosisPalette.outlined(ink)) Modifier.border(2.dp, Ink.Blue, CircleShape) else Modifier)
                     .clickable(role = Role.RadioButton) { onPick(ink) }
                     .semantics {
                         contentDescription = ink.label

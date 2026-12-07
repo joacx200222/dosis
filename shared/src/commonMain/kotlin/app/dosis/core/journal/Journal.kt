@@ -287,6 +287,31 @@ class Journal(
         s.copy(medicines = s.medicines + (m.id to m.copy(inCabinet = inCabinet, updatedAt = clock())))
     }
 
+    /**
+     * "Editar medicina": new name or strength. A new name looks its ingredients up again, so renaming
+     * "Panadol" to "Panadol Antigripal" gets the antigripal's ingredients and warnings; a name the
+     * data doesn't know keeps the ingredients it had.
+     */
+    fun editMedicine(medicineId: String, name: String, strength: String?) = _state.update { s ->
+        val m = s.medicines[medicineId] ?: return@update s
+        val newName = name.trim().ifEmpty { return@update s }
+        val newStrength = strength?.trim()?.ifEmpty { null }
+        if (newName == m.name && newStrength == m.strength) return@update s
+        val ingredients = if (normalizeName(newName) == normalizeName(m.name)) m.ingredients
+        else engine.ingredientsFor(newName).ifEmpty { m.ingredients }
+        val edited = m.copy(name = newName, strength = newStrength, ingredients = ingredients, updatedAt = stamp(s, m.id))
+        s.copy(medicines = s.medicines + (m.id to edited))
+    }
+
+    /** "+ Nueva medicina": saves it in the cabinet without logging a dose. Returns the saved copy. */
+    fun addToCabinet(medicine: Medicine): Medicine {
+        val existing = _state.value.medicines[medicine.id]
+        val saved = (existing ?: if (medicine.id.startsWith(LEXICON_ID)) medicine.copy(id = newId()) else medicine)
+            .copy(inCabinet = true, updatedAt = clock())
+        _state.update { s -> s.copy(medicines = s.medicines + (saved.id to saved)) }
+        return saved
+    }
+
     fun updateSettings(change: (Settings) -> Settings) = _state.update { s ->
         s.copy(settings = change(s.settings).copy(updatedAt = clock()))
     }

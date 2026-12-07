@@ -141,5 +141,16 @@ class StockAndDeletionTest {
         assertEquals(3, j.left("m"))
     }
 
+    @Test
+    fun renamingToAnUnknownNameKeepsTheIngredients() {
+        val j = journal()
+        val med = j.addToCabinet(Medicine("x", "Ibuprofeno", ingredients = setOf("ibuprofen")))
+        j.editMedicine(med.id, "Mi pastilla", "400 mg")
+        val m = j.state.value.medicines.getValue(med.id)
+        assertEquals("Mi pastilla 400 mg", m.displayName)
+        assertEquals(setOf("ibuprofen"), m.ingredients)
+        assertTrue(m.inCabinet)
+    }
+
     private fun LocalDateTime.copyHour(h: Int) = LocalDateTime(year, month, day, h, minute)
 }

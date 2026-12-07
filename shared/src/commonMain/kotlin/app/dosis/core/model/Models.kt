@@ -8,9 +8,18 @@ import kotlinx.datetime.serializers.DayOfWeekSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
-/** Riso inks available for drawing a pill. */
+/**
+ * Riso inks for drawing a pill. The pickers offer [choices]: pink, blue, yellow and a white pill with
+ * a blue outline. BLACK and GRAY are no longer offered; they stay so older journals still load.
+ */
 @Serializable
-enum class InkColor { PINK, BLUE, YELLOW, BLACK, GRAY }
+enum class InkColor {
+    PINK, BLUE, YELLOW, BLACK, GRAY, WHITE;
+
+    companion object {
+        val choices = listOf(PINK, BLUE, YELLOW, WHITE)
+    }
+}
 
 @Serializable
 enum class PillShape { ROUND, OVAL, CAPSULE, LIQUID, INJECTION, DROPS }

@@ -347,37 +347,43 @@ private fun MonthGrid(state: JournalState, selected: LocalDate, today: LocalDate
 
 @Composable
 private fun Botiquin(journal: Journal, state: JournalState) {
-    var styling by remember { mutableStateOf<Medicine?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) } // medicine id, or "new"
     Column(Modifier.widthIn(max = 900.dp)) {
-        Text("Tu botiquín.", fontSize = 44.sp, fontWeight = FontWeight.Black)
-        Text("Toca una pastilla para cambiar su forma y color.", color = Muted)
+        Text("Tu botiquín.", fontSize = 56.sp, fontWeight = FontWeight.Black, letterSpacing = (-2.5).sp)
+        Text(
+            if (state.cabinet.isEmpty()) "Aquí guardas lo que tomas seguido. Al registrar una toma puedes agregarla."
+            else "Toca una medicina para editarla.",
+            color = Muted, modifier = Modifier.padding(top = 8.dp),
+        )
         Spacer(Modifier.height(16.dp))
-        if (state.cabinet.isEmpty()) Text("Todavía no guardas medicinas. Registra una toma para empezar.", color = Muted)
         state.cabinet.forEach { m ->
-            Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.width(56.dp).clickable { styling = m }, contentAlignment = Alignment.CenterStart) {
-                    WebPill(m.appearance, height = 26.dp)
-                }
-                Spacer(Modifier.width(8.dp))
-                Column {
-                    Text(m.displayName, fontSize = 20.sp, fontWeight = FontWeight.Black)
+            Row(
+                Modifier.fillMaxWidth().clickable { editing = m.id }.padding(vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.width(64.dp), contentAlignment = Alignment.CenterStart) { WebPill(m.appearance, height = 26.dp) }
+                Column(Modifier.weight(1f)) {
+                    Text(m.displayName, fontSize = 20.sp)
                     app.dosis.core.schedule.ScheduleText.summary(m.treatment)?.let { Text(it, color = Muted, fontSize = 13.sp) }
                     state.stockOf(m)?.let { Text("Quedan ${it.remaining}", color = Blue, fontSize = 13.sp) }
                 }
+                Text("Editar", color = Blue, fontWeight = FontWeight.Bold)
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Subtle))
         }
+        Button(onClick = { editing = "new" }, modifier = Modifier.padding(top = 24.dp).height(54.dp)) { Text("+ Nueva medicina", fontSize = 16.sp) }
         if (state.oneOffs.isNotEmpty()) {
             Label("Tomadas alguna vez")
             state.oneOffs.forEach { m ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(m.displayName)
+                    Text(m.displayName, modifier = Modifier.clickable { editing = m.id })
                     TextButton(onClick = { journal.setInCabinet(m.id, true) }) { Text("+ Agregar") }
                 }
             }
         }
     }
-    styling?.let { m ->
-        AppearanceDialog(m, onSave = { journal.upsertMedicine(m.copy(appearance = it)); styling = null }, onClose = { styling = null })
+    editing?.let { id ->
+        EditMedicineDialog(journal, state, if (id == "new") null else state.medicines[id], onClose = { editing = null })
     }
 }
 

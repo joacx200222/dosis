@@ -194,4 +194,12 @@ class BundledDataTest {
         assertFalse(report.dataReady)
         assertTrue(report.alwaysConsider.all { it.severity == Severity.MODERATE && !it.hasData })
     }
+
+    @Test
+    fun renamingAMedicineLooksItsIngredientsUpAgain() {
+        val j = app.dosis.core.journal.Journal(engine) { "id" }
+        val med = j.addToCabinet(j.resolve("Panadol"))
+        j.editMedicine(med.id, "Apronax", "550 mg")
+        assertEquals(setOf("naproxen"), j.state.value.medicines.getValue(med.id).ingredients)
+    }
 }

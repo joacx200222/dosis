@@ -127,7 +127,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 50 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 52 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |

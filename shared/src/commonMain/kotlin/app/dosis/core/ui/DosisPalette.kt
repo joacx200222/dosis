@@ -21,7 +21,11 @@ object DosisPalette {
         InkColor.YELLOW -> Yellow
         InkColor.BLACK -> Ink
         InkColor.GRAY -> InkMuted
+        InkColor.WHITE -> Paper
     }
+
+    /** A white pill is drawn with a blue outline (and a blue score line) so it shows on white. */
+    fun outlined(color: InkColor): Boolean = color == InkColor.WHITE
 
     fun severity(s: Severity): Long = when (s) {
         Severity.MAJOR -> Pink

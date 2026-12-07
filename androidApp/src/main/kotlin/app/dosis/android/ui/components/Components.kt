@@ -1,6 +1,17 @@
 package app.dosis.android.ui.components
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Button
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -41,29 +53,46 @@ fun Pill(appearance: PillAppearance, height: Dp = 28.dp, modifier: Modifier = Mo
         PillShape.OVAL -> height * 1.8f
         else -> height
     }
-    Canvas(modifier.size(width, height)) { drawPill(appearance.shape, primary, secondary) }
+    Canvas(modifier.size(width, height)) { drawPill(
+        appearance.shape, primary, secondary,
+        DosisPalette.outlined(appearance.primary), DosisPalette.outlined(appearance.secondary ?: appearance.primary),
+    ) }
 }
 
-private fun DrawScope.drawPill(shape: PillShape, primary: Color, secondary: Color) {
+private fun DrawScope.drawPill(shape: PillShape, primary: Color, secondary: Color, primaryOutlined: Boolean, secondaryOutlined: Boolean) {
     val r = size.height / 2
-    val score = Color.White.copy(alpha = 0.9f)
+    val line = Color(DosisPalette.Blue)
+    val sw = 2f * density
+    val half = sw / 2
+    val score = if (primaryOutlined) line else Color.White.copy(alpha = 0.9f)
+
+    // A white pill gets a blue outline drawn just inside its edge.
+    fun body(color: Color, topLeft: Offset, sz: Size, radius: Float, outlined: Boolean) {
+        drawRoundRect(color, topLeft, sz, CornerRadius(radius))
+        if (outlined) {
+            drawRoundRect(
+                line, topLeft + Offset(half, half), Size(sz.width - sw, sz.height - sw),
+                CornerRadius((radius - half).coerceAtLeast(0f)), style = Stroke(sw),
+            )
+        }
+    }
+
     when (shape) {
         PillShape.CAPSULE -> {
-            clipRect(right = size.width / 2) { drawRoundRect(primary, cornerRadius = CornerRadius(r)) }
-            clipRect(left = size.width / 2) { drawRoundRect(secondary, cornerRadius = CornerRadius(r)) }
+            clipRect(right = size.width / 2) { body(primary, Offset.Zero, size, r, primaryOutlined) }
+            clipRect(left = size.width / 2) { body(secondary, Offset.Zero, size, r, secondaryOutlined) }
         }
         PillShape.OVAL -> {
-            drawRoundRect(primary, cornerRadius = CornerRadius(r))
+            body(primary, Offset.Zero, size, r, primaryOutlined)
             drawLine(score, Offset(size.width * 0.3f, r), Offset(size.width * 0.7f, r), strokeWidth = 1.5f * density)
         }
-        PillShape.LIQUID, PillShape.DROPS -> {
-            drawRoundRect(primary, topLeft = Offset(size.width * 0.2f, 0f), size = Size(size.width * 0.6f, size.height), cornerRadius = CornerRadius(r * 0.5f))
-        }
-        PillShape.INJECTION -> {
-            drawRoundRect(primary, topLeft = Offset(size.width * 0.35f, 0f), size = Size(size.width * 0.3f, size.height), cornerRadius = CornerRadius(r * 0.3f))
-        }
+        PillShape.LIQUID, PillShape.DROPS ->
+            body(primary, Offset(size.width * 0.2f, 0f), Size(size.width * 0.6f, size.height), r * 0.5f, primaryOutlined)
+        PillShape.INJECTION ->
+            body(primary, Offset(size.width * 0.35f, 0f), Size(size.width * 0.3f, size.height), r * 0.3f, primaryOutlined)
         PillShape.ROUND -> {
             drawCircle(primary)
+            if (primaryOutlined) drawCircle(line, radius = r - half, style = Stroke(sw))
             drawLine(score, Offset(size.width * 0.3f, size.height * 0.7f), Offset(size.width * 0.7f, size.height * 0.3f), strokeWidth = 1.5f * density)
         }
     }
@@ -119,4 +148,63 @@ fun MedicineRow(
         }
         trailing?.invoke()
     }
+}
+
+/** Figma field: blue label above a pill with a 2 dp blue border. */
+@Composable
+fun LabeledField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    placeholder: String? = null,
+    numeric: Boolean = false,
+) {
+    Column(modifier) {
+        Text(label.uppercase(), style = MaterialTheme.typography.labelSmall, color = Ink.Blue, modifier = Modifier.padding(bottom = 6.dp))
+        OutlinedTextField(
+            value = value,
+            onValueChange = { v -> onValueChange(if (numeric) v.filter { it.isDigit() }.take(5) else v) },
+            placeholder = placeholder?.let { { Text(it, color = Ink.Muted) } },
+            singleLine = true,
+            shape = RoundedCornerShape(50),
+            keyboardOptions = if (numeric) KeyboardOptions(keyboardType = KeyboardType.Number) else KeyboardOptions.Default,
+            colors = OutlinedTextFieldDefaults.colors(unfocusedBorderColor = Ink.Blue, focusedBorderColor = Ink.Blue),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+/** Bottom sheet that asks before removing something ("¿Quitar…?", "¿Borrar…?"). */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ConfirmSheet(
+    title: String,
+    body: String,
+    confirm: String,
+    destructive: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = Ink.Paper) {
+        Column(Modifier.padding(horizontal = 24.dp).padding(bottom = 32.dp)) {
+            Text(title, style = MaterialTheme.typography.headlineLarge)
+            Text(body, color = Ink.Muted, modifier = Modifier.padding(top = 12.dp, bottom = 24.dp))
+            Button(
+                onClick = onConfirm,
+                colors = if (destructive) ButtonDefaults.buttonColors(containerColor = Ink.Pink, contentColor = Ink.Text)
+                else ButtonDefaults.buttonColors(),
+                modifier = Modifier.fillMaxWidth().height(54.dp),
+            ) { Text(confirm, fontWeight = if (destructive) FontWeight.Bold else FontWeight.Normal) }
+            if (!destructive) {
+                OutlinedButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(54.dp).padding(top = 12.dp)) { Text("Cancelar") }
+            }
+        }
+    }
+}
+
+/** Primary action at the bottom of a screen: full-width blue pill. */
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    Button(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth().height(54.dp)) { Text(text, fontSize = 16.sp) }
 }

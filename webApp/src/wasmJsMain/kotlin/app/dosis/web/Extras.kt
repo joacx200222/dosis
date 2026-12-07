@@ -39,6 +39,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -78,27 +79,46 @@ fun WebPill(appearance: PillAppearance, height: Dp = 24.dp, modifier: Modifier =
         PillShape.OVAL -> height * 1.8f
         else -> height
     }
-    Canvas(modifier.size(width, height)) { drawPill(appearance.shape, primary, secondary) }
+    Canvas(modifier.size(width, height)) { drawPill(
+        appearance.shape, primary, secondary,
+        DosisPalette.outlined(appearance.primary), DosisPalette.outlined(appearance.secondary ?: appearance.primary),
+    ) }
 }
 
-private fun DrawScope.drawPill(shape: PillShape, primary: Color, secondary: Color) {
+private fun DrawScope.drawPill(shape: PillShape, primary: Color, secondary: Color, primaryOutlined: Boolean, secondaryOutlined: Boolean) {
     val r = size.height / 2
-    val score = Color.White.copy(alpha = 0.9f)
+    val line = Color(DosisPalette.Blue)
+    val sw = 2f * density
+    val half = sw / 2
+    val score = if (primaryOutlined) line else Color.White.copy(alpha = 0.9f)
+
+    // A white pill gets a blue outline drawn just inside its edge.
+    fun body(color: Color, topLeft: Offset, sz: Size, radius: Float, outlined: Boolean) {
+        drawRoundRect(color, topLeft, sz, CornerRadius(radius))
+        if (outlined) {
+            drawRoundRect(
+                line, topLeft + Offset(half, half), Size(sz.width - sw, sz.height - sw),
+                CornerRadius((radius - half).coerceAtLeast(0f)), style = Stroke(sw),
+            )
+        }
+    }
+
     when (shape) {
         PillShape.CAPSULE -> {
-            clipRect(right = size.width / 2) { drawRoundRect(primary, cornerRadius = CornerRadius(r)) }
-            clipRect(left = size.width / 2) { drawRoundRect(secondary, cornerRadius = CornerRadius(r)) }
+            clipRect(right = size.width / 2) { body(primary, Offset.Zero, size, r, primaryOutlined) }
+            clipRect(left = size.width / 2) { body(secondary, Offset.Zero, size, r, secondaryOutlined) }
         }
         PillShape.OVAL -> {
-            drawRoundRect(primary, cornerRadius = CornerRadius(r))
+            body(primary, Offset.Zero, size, r, primaryOutlined)
             drawLine(score, Offset(size.width * 0.3f, r), Offset(size.width * 0.7f, r), strokeWidth = 1.5f * density)
         }
         PillShape.LIQUID, PillShape.DROPS ->
-            drawRoundRect(primary, topLeft = Offset(size.width * 0.2f, 0f), size = Size(size.width * 0.6f, size.height), cornerRadius = CornerRadius(r * 0.5f))
+            body(primary, Offset(size.width * 0.2f, 0f), Size(size.width * 0.6f, size.height), r * 0.5f, primaryOutlined)
         PillShape.INJECTION ->
-            drawRoundRect(primary, topLeft = Offset(size.width * 0.35f, 0f), size = Size(size.width * 0.3f, size.height), cornerRadius = CornerRadius(r * 0.3f))
+            body(primary, Offset(size.width * 0.35f, 0f), Size(size.width * 0.3f, size.height), r * 0.3f, primaryOutlined)
         PillShape.ROUND -> {
             drawCircle(primary)
+            if (primaryOutlined) drawCircle(line, radius = r - half, style = Stroke(sw))
             drawLine(score, Offset(size.width * 0.3f, size.height * 0.7f), Offset(size.width * 0.7f, size.height * 0.3f), strokeWidth = 1.5f * density)
         }
     }
@@ -107,13 +127,13 @@ private fun DrawScope.drawPill(shape: PillShape, primary: Color, secondary: Colo
 private val PillShape.label: String
     get() = when (this) {
         PillShape.ROUND -> "Redonda"; PillShape.OVAL -> "Ovalada"; PillShape.CAPSULE -> "Cápsula"
-        PillShape.LIQUID -> "Jarabe"; PillShape.INJECTION -> "Inyección"; PillShape.DROPS -> "Gotas"
+        PillShape.LIQUID -> "Líquido"; PillShape.INJECTION -> "Inyección"; PillShape.DROPS -> "Gotas"
     }
 
 private val InkColor.label: String
     get() = when (this) {
         InkColor.PINK -> "Rosa"; InkColor.BLUE -> "Azul"; InkColor.YELLOW -> "Amarillo"
-        InkColor.BLACK -> "Negro"; InkColor.GRAY -> "Gris"
+        InkColor.BLACK -> "Negro"; InkColor.GRAY -> "Gris"; InkColor.WHITE -> "Blanca"
     }
 
 @Composable
@@ -177,13 +197,14 @@ fun AppearanceDialog(medicine: Medicine, onSave: (PillAppearance) -> Unit, onClo
 @Composable
 private fun Swatches(selected: InkColor, onPick: (InkColor) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        InkColor.entries.forEach { ink ->
+        InkColor.choices.forEach { ink ->
             val on = ink == selected
             Box(
                 Modifier.size(40.dp)
                     .border(if (on) 3.dp else 0.dp, if (on) Color.Black else Color.Transparent, CircleShape)
                     .padding(5.dp)
                     .background(Color(DosisPalette.ink(ink)), CircleShape)
+                    .then(if (DosisPalette.outlined(ink)) Modifier.border(2.dp, Blue, CircleShape) else Modifier)
                     .clickable { onPick(ink) }
                     .semantics { contentDescription = ink.label + if (on) " (elegido)" else "" },
             )
