@@ -102,7 +102,7 @@ python -I tools/build_interactions.py tools/raw data/generated/interactions.tsv
 - **Dónde se configuran:** en Botiquín, en cada medicina, con **"+ Agregar recordatorio"**. Hay horarios diario, días específicos, cada X horas, cíclico y "cuando lo necesite". También eliges entre aviso suave o fuerte, si quieres que repita a los 30 min, y si el tratamiento tiene fecha de fin.
 - **Aviso suave:** una notificación normal.
 - **Aviso fuerte:** una alarma a pantalla completa sobre la pantalla de bloqueo. Suena por el canal de alarma, así que se oye aunque el teléfono esté en silencio, y deja de sonar sola a los 3 minutos.
-- **Botones:** **Tomada**, **Posponer 10 min** y **Omitir**, en la notificación y en la alarma. La notificación también muestra las interacciones graves, para que registrar desde ahí no se salte los avisos.
+- **Botones:** **Tomada**, **Posponer 10 min** y **Omitir**, en la notificación y en la alarma. El recordatorio solo dice qué toca y a qué hora (y si quedan pocas); los avisos de interacción están en la ficha de la medicina.
 - **Repetición:** si a los 30 min la toma no está registrada (tomada u omitida), vuelve a avisar.
 - **Reloj:** el Galaxy Watch muestra las notificaciones del teléfono con los mismos botones.
 - **Cómo funciona por dentro:** siempre hay **una sola alarma** programada, la próxima. El plan se calcula en el núcleo compartido (`ReminderPlanner`) y se recalcula cada vez que cambia el diario, al reiniciar el teléfono o si cambia la hora.
