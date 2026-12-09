@@ -32,6 +32,18 @@ object ReminderPermissions {
         Item.DO_NOT_DISTURB -> context.getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
     }
 
+    /** Opens [settingsIntent]; if this phone lacks that screen, the app's own settings page instead. */
+    fun openSettings(context: Context, item: Item) {
+        runCatching { context.startActivity(settingsIntent(context, item)) }.onFailure {
+            runCatching {
+                context.startActivity(
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+            }
+        }
+    }
+
     /** Settings screen for items that cannot be asked with a runtime dialog. */
     fun settingsIntent(context: Context, item: Item): Intent {
         val pkg = Uri.parse("package:${context.packageName}")

@@ -80,7 +80,7 @@ fun BotiquinScreen(journal: Journal, state: JournalState, twoPane: Boolean, modi
                 onLog = { logging = state.medicines[p.id] },
             )
             is Pane.Edit -> EditMedicineScreen(journal, state, state.medicines.getValue(p.id), onClose = { paneKey = "d:${p.id}".takeIf { p.id in journal.state.value.medicines } }, modifier = m)
-            Pane.New -> EditMedicineScreen(journal, state, null, onClose = { paneKey = null }, modifier = m)
+            Pane.New -> EditMedicineScreen(journal, state, null, onClose = { paneKey = null }, modifier = m, onAdded = openDetail)
         }
     }
 

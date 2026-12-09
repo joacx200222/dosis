@@ -74,7 +74,7 @@ class MainActivity : ComponentActivity() {
 private sealed interface WearScreen {
     data object Register : WearScreen
     data class Search(val query: String) : WearScreen
-    data class Logged(val report: InteractionReport) : WearScreen
+    data class Logged(val report: InteractionReport, val warnings: Boolean) : WearScreen
 }
 
 @Composable
@@ -83,16 +83,22 @@ fun WearApp(journal: Journal) {
     AppScaffold(modifier = Modifier.background(WatchBg)) {
         when (val s = screen) {
             WearScreen.Register -> RegisterScreen(journal, onSearch = { screen = WearScreen.Search(it) }) { med ->
-                journal.logDose(med, nowLocal(), addToCabinet = true)
-                screen = WearScreen.Logged(journal.preview(journal.state.value.medicines[med.id] ?: med))
+                screen = log(journal, med)
             }
             is WearScreen.Search -> SearchScreen(journal, s.query, onBack = { screen = WearScreen.Register }) { med ->
-                journal.logDose(med, nowLocal(), addToCabinet = true)
-                screen = WearScreen.Logged(journal.preview(journal.state.value.medicines[med.id] ?: med))
+                screen = log(journal, med)
             }
-            is WearScreen.Logged -> LoggedScreen(s.report) { screen = WearScreen.Register }
+            is WearScreen.Logged -> LoggedScreen(s.report, s.warnings) { screen = WearScreen.Register }
         }
     }
+}
+
+/** Warnings only for a medicine that was not in the cabinet; the rest gets a short confirmation. */
+private fun log(journal: Journal, med: Medicine): WearScreen {
+    val alreadyInCabinet = journal.state.value.medicines[med.id]?.inCabinet == true
+    journal.logDose(med, nowLocal(), addToCabinet = true)
+    val saved = journal.state.value.medicines[med.id] ?: med
+    return WearScreen.Logged(journal.preview(saved), warnings = !alreadyInCabinet)
 }
 
 @Composable
@@ -200,7 +206,7 @@ private fun SearchScreen(journal: Journal, query: String, onBack: () -> Unit, on
 
 /** Short warning list, right after logging; full detail lives on the phone. */
 @Composable
-private fun LoggedScreen(report: InteractionReport, onDone: () -> Unit) {
+private fun LoggedScreen(report: InteractionReport, warnings: Boolean, onDone: () -> Unit) {
     val listState = rememberScalingLazyListState()
     val majors = report.alwaysConsider.filter { it.severity == Severity.MAJOR }.map { it.substance.label }
     val moderates = report.alwaysConsider.filter { it.severity == Severity.MODERATE && it.hasData }.map { it.substance.label }
@@ -216,14 +222,16 @@ private fun LoggedScreen(report: InteractionReport, onDone: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
             }
-            report.withCabinet.forEach { w ->
-                item { WarningBar(w.interaction.severity, "${w.other.name} (botiquín)") }
+            if (warnings) {
+                report.withCabinet.forEach { w ->
+                    item { WarningBar(w.interaction.severity, "${w.other.name} (botiquín)") }
+                }
+                if (majors.isNotEmpty()) item { WarningBar(Severity.MAJOR, majors.joinToString(" / ")) }
+                if (moderates.isNotEmpty()) item { WarningBar(Severity.MODERATE, moderates.joinToString(" / ")) }
+                if (noData > 0) item { WarningBar(Severity.MODERATE, "$noData más sin datos") }
+                if (!report.dataReady) item { Text("Cargando datos…", color = Color.White, fontSize = 11.sp) }
+                item { Text("Ver todo en el teléfono →", color = Blue, fontSize = 12.sp) }
             }
-            if (majors.isNotEmpty()) item { WarningBar(Severity.MAJOR, majors.joinToString(" / ")) }
-            if (moderates.isNotEmpty()) item { WarningBar(Severity.MODERATE, moderates.joinToString(" / ")) }
-            if (noData > 0) item { WarningBar(Severity.MODERATE, "$noData más sin datos") }
-            if (!report.dataReady) item { Text("Cargando datos…", color = Color.White, fontSize = 11.sp) }
-            item { Text("Ver todo en el teléfono →", color = Blue, fontSize = 12.sp) }
             item { Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Listo") } }
         }
     }

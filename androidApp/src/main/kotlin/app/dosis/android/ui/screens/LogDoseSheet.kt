@@ -31,6 +31,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import app.dosis.android.ui.LocalUndo
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,9 +53,10 @@ import app.dosis.core.time.hhmm
 import app.dosis.core.time.nowLocal
 
 /**
- * Figma "Registrar toma" → "Un momento para ti.": you log first, then see what the data says about
- * mixing it with your cabinet and, always, alcohol, tobacco, drugs, foods and supplements. A note
- * ("¿Cómo te sentiste?") can be added right there.
+ * Figma "Registrar toma" → "Un momento para ti.". A medicine already in the cabinet is just logged
+ * (with Deshacer): its warnings were seen when it was added and stay on its ficha. A new medicine,
+ * or one not in the cabinet, shows what the data says about mixing it with the cabinet and,
+ * always, alcohol, tobacco, drugs, foods and supplements, with an optional note.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -67,6 +69,9 @@ fun LogDoseSheet(journal: Journal, medicine: Medicine, onDismiss: () -> Unit) {
     var logged by remember { mutableStateOf<Dose?>(null) }
     var noting by remember { mutableStateOf(false) }
     val data by journal.interactionData.collectAsState()
+    val undo = LocalUndo.current
+    // Decided once, before logging: logging can add it to the cabinet.
+    val alreadyInCabinet = remember { journal.state.value.medicines[medicine.id]?.inCabinet == true }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheet, containerColor = Ink.Paper) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
@@ -102,17 +107,24 @@ fun LogDoseSheet(journal: Journal, medicine: Medicine, onDismiss: () -> Unit) {
                     }
                 }
                 Text(
-                    "Después de registrar, verás la información disponible sobre interacciones.",
+                    if (alreadyInCabinet) "Sus avisos de interacción están en su ficha del botiquín."
+                    else "Después de registrar, verás la información disponible sobre interacciones.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Ink.Muted,
                     modifier = Modifier.padding(top = 20.dp, bottom = 24.dp),
                 )
                 PrimaryButton("Registrar", onClick = {
-                    logged = journal.logDose(
+                    val d = journal.logDose(
                         medicine, at,
                         addToCabinet = addToCabinet || medicine.inCabinet,
                         amount = amount.trim().ifEmpty { null },
                     )
+                    if (alreadyInCabinet) {
+                        onDismiss()
+                        undo("${medicine.name} registrado · ${d.at.hhmm()}") { journal.deleteDose(d.id) }
+                    } else {
+                        logged = d
+                    }
                 })
             } else {
                 val saved = journal.state.value.medicines[dose.medicineId] ?: medicine

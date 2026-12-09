@@ -149,6 +149,7 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
     var registerPick by remember { mutableStateOf<Medicine?>(null) }
     var correcting by remember { mutableStateOf<Dose?>(null) }
     var undoDose by remember { mutableStateOf<Dose?>(null) }
+    var quickLogged by remember { mutableStateOf<Dose?>(null) }
 
     Column(Modifier.fillMaxSize().background(Color.White)) {
         // Figma "Navegación principal": 104 dp, logo, three pill destinations, Registrar and the gear.
@@ -195,7 +196,14 @@ fun WebApp(journal: Journal, engine: InteractionEngine) {
         }
     }
 
-    if (registering) RegisterDialog(journal, state, registerPick) { registering = false }
+    if (registering) RegisterDialog(journal, state, registerPick, onClose = { registering = false }, onQuickLogged = { quickLogged = it })
+    quickLogged?.let { d ->
+        LaunchedEffect(d) { delay(8_000); quickLogged = null }
+        Box(Modifier.fillMaxSize().padding(32.dp), contentAlignment = Alignment.BottomCenter) {
+            val name = state.medicines[d.medicineId]?.name ?: "Toma"
+            UndoBanner("$name registrado · ${d.at.hhmm()}", onUndo = { journal.deleteDose(d.id); quickLogged = null })
+        }
+    }
     correcting?.let { d -> CorrectDoseDialog(journal, state, d, onDeleted = { undoDose = it }, onClose = { correcting = null }) }
     undoDose?.let { d ->
         LaunchedEffect(d) { delay(8_000); undoDose = null }
@@ -389,6 +397,7 @@ private fun MonthGrid(state: JournalState, selected: LocalDate, today: LocalDate
 @Composable
 private fun Botiquin(journal: Journal, state: JournalState) {
     var editing by remember { mutableStateOf<String?>(null) } // medicine id, or "new"
+    var added by remember { mutableStateOf<Medicine?>(null) } // just saved: show its warnings
     Column(Modifier.widthIn(max = 900.dp)) {
         Text("Tu botiquín.", fontSize = 56.sp, fontWeight = FontWeight.Black, letterSpacing = (-2.5).sp)
         Text(
@@ -424,13 +433,29 @@ private fun Botiquin(journal: Journal, state: JournalState) {
         }
     }
     editing?.let { id ->
-        EditMedicineDialog(journal, state, if (id == "new") null else state.medicines[id], onClose = { editing = null })
+        EditMedicineDialog(
+            journal, state, if (id == "new") null else state.medicines[id],
+            onClose = { editing = null },
+            onAdded = { editing = null; added = it },
+        )
+    }
+    added?.let { m ->
+        WebModal({ added = null }) {
+            Text("${m.displayName} está en tu botiquín", color = Blue, fontSize = 13.sp)
+            Text("Un momento para ti.", fontSize = 34.sp, fontWeight = FontWeight.Black, letterSpacing = (-1.5).sp)
+            val data by journal.interactionData.collectAsState()
+            Warnings(remember(m, data) { journal.preview(journal.state.value.medicines[m.id] ?: m) })
+            Button(onClick = { added = null }, modifier = Modifier.padding(top = 20.dp)) { Text("Listo") }
+        }
     }
 }
 
-/** "Cada toma cuenta." → "Un momento para ti.": log first, then the warnings and an optional note. */
+/**
+ * "Cada toma cuenta." → "Un momento para ti.". A medicine already in the cabinet is just logged;
+ * a new one, or one not in the cabinet, shows the warnings and an optional note after logging.
+ */
 @Composable
-private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medicine?, onClose: () -> Unit) {
+private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medicine?, onClose: () -> Unit, onQuickLogged: (Dose) -> Unit) {
     var query by remember { mutableStateOf("") }
     var picked by remember { mutableStateOf(initial) }
     var amount by remember { mutableStateOf("") }
@@ -473,17 +498,23 @@ private fun RegisterDialog(journal: Journal, state: JournalState, initial: Medic
                         Chip("Agregar a mi botiquín", addToCabinet) { addToCabinet = !addToCabinet }
                     }
                 }
-                Text("Después de registrar, verás la información disponible sobre interacciones.", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp))
+                val alreadyInCabinet = remember(med.id) { journal.state.value.medicines[med.id]?.inCabinet == true }
+                Text(
+                    if (alreadyInCabinet) "Sus avisos de interacción están en su ficha del botiquín."
+                    else "Después de registrar, verás la información disponible sobre interacciones.",
+                    color = Muted, fontSize = 13.sp, modifier = Modifier.padding(vertical = 16.dp),
+                )
                 val clock = parseHhmm(time)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Button(
                         onClick = {
                             val now = nowLocal()
-                            logged = journal.logDose(
+                            val d = journal.logDose(
                                 med, LocalDateTime(now.date, clock!!),
                                 addToCabinet = addToCabinet || med.inCabinet,
                                 amount = amount.trim().ifEmpty { null },
                             )
+                            if (alreadyInCabinet) { onQuickLogged(d); onClose() } else logged = d
                         },
                         enabled = clock != null,
                     ) { Text("Registrar") }

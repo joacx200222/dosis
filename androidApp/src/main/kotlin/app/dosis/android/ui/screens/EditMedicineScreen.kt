@@ -52,6 +52,8 @@ fun EditMedicineScreen(
     medicine: Medicine?,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    /** A new medicine was saved: open its ficha, where its interaction warnings are. */
+    onAdded: (String) -> Unit = { onClose() },
 ) {
     val level = medicine?.let { state.stockOf(it) }
     var name by remember(medicine?.id) { mutableStateOf(medicine?.name.orEmpty()) }
@@ -79,7 +81,7 @@ fun EditMedicineScreen(
         }
         // Only a changed number starts a new count; leaving it as shown keeps the doses counting.
         if (haveN != level?.remaining || alertN != level?.alertAt) journal.setStock(target.id, haveN, alertN)
-        onClose()
+        if (medicine == null) onAdded(target.id) else onClose()
     }
 
     Column(modifier.fillMaxSize()) {

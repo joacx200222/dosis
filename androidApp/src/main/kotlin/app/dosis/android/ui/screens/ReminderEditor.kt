@@ -336,7 +336,7 @@ fun ReminderSetupCard(state: JournalState, modifier: Modifier = Modifier) {
                     if (item == ReminderPermissions.Item.NOTIFICATIONS && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         askNotifications.launch(Manifest.permission.POST_NOTIFICATIONS)
                     } else {
-                        context.startActivity(ReminderPermissions.settingsIntent(context, item))
+                        ReminderPermissions.openSettings(context, item)
                     }
                 }) { Text("Activar", color = Ink.Blue, fontWeight = FontWeight.Bold) }
             }

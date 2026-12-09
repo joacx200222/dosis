@@ -77,7 +77,7 @@ fun WebModal(onClose: () -> Unit, content: @Composable () -> Unit) {
 
 /** "Tal como la tomas." on the web; [medicine] null creates a new one for the cabinet. */
 @Composable
-fun EditMedicineDialog(journal: Journal, state: JournalState, medicine: Medicine?, onClose: () -> Unit) {
+fun EditMedicineDialog(journal: Journal, state: JournalState, medicine: Medicine?, onClose: () -> Unit, onAdded: (Medicine) -> Unit = { onClose() }) {
     val level = medicine?.let { state.stockOf(it) }
     var name by remember { mutableStateOf(medicine?.name.orEmpty()) }
     var strength by remember { mutableStateOf(medicine?.strength.orEmpty()) }
@@ -136,7 +136,7 @@ fun EditMedicineDialog(journal: Journal, state: JournalState, medicine: Medicine
                         medicine
                     }
                     if (haveN != level?.remaining || alertN != level?.alertAt) journal.setStock(target.id, haveN, alertN)
-                    onClose()
+                    if (medicine == null) onAdded(target) else onClose()
                 },
                 enabled = name.isNotBlank(),
             ) { Text(if (medicine == null) "Guardar en mi botiquín" else "Guardar cambios") }
