@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- dosis app icon (Figma "04 · Cápsula sobre rosa"). -->
+  <rect width="1024" height="1024" rx="224" fill="#FF48B0"/>
+  <g transform="rotate(-45 512 512)">
+    <path fill="#0078BF" d="M512 380H342A132 132 0 0 0 342 644H512Z"/>
+    <path fill="#FFFFFF" d="M512 380H682A132 132 0 0 1 682 644H512Z"/>
+  </g>
+</svg>

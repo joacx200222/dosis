@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed icon (Android 13+): the capsule silhouette; the system tints it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:rotation="-45">
+        <path
+            android:fillColor="#FF000000"
+            android:pathData="M36.07,40.08 H71.93 A13.92,13.92 0 0 1 71.93,67.92 H36.07 A13.92,13.92 0 0 1 36.07,40.08 Z" />
+    </group>
+</vector>
