@@ -251,7 +251,7 @@ fun WelcomeWeb(journal: Journal, engine: InteractionEngine) {
                     colors = ButtonDefaults.buttonColors(containerColor = Pink),
                 ) { Text("Empezar") }
                 OutlinedButton(onClick = {
-                    journal.reset(DemoData.journal(engine).state.value)
+                    journal.reset(DemoData.showcase(nowLocal(), name = null))
                     journal.updateSettings { it.copy(name = name.trim().ifEmpty { null }, onboarded = true) }
                 }) { Text("Ver con datos de ejemplo") }
             }
@@ -387,7 +387,7 @@ fun AjustesWeb(journal: Journal, engine: InteractionEngine, state: JournalState)
                 Button(
                     onClick = {
                         val keep = state.settings
-                        journal.reset(if (what == "erase") JournalState(settings = keep) else DemoData.journal(engine).state.value.copy(settings = keep))
+                        journal.reset(if (what == "erase") JournalState(settings = keep) else DemoData.showcase(nowLocal()).copy(settings = keep))
                         confirm = null
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Pink),

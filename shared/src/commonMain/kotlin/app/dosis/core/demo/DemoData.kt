@@ -21,6 +21,10 @@ import app.dosis.core.model.Treatment
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
+import kotlinx.datetime.minus
+import kotlinx.datetime.atTime
+import kotlinx.datetime.DatePeriod
 
 /**
  * DEMO JOURNAL — the medicines and doses from the Figma mockups, so the UIs have something to show.
@@ -97,5 +101,62 @@ object DemoData {
             doses = doses,
         )
         return Journal(engine, state) { "n${++counter}" }
+    }
+
+    /**
+     * Example journal for screenshots and "Probar con datos de ejemplo": the same five medicines
+     * with 45 days of believable history ending at [now], so Hoy, Historial and Constancia have
+     * something to show. Deterministic: the same [now] always gives the same journal.
+     */
+    fun showcase(now: LocalDateTime, name: String? = "Ana"): JournalState {
+        val start = now.date.minus(DatePeriod(days = 44))
+        val meds = listOf(
+            omeprazol.copy(treatment = omeprazol.treatment?.copy(startDate = start, endDate = null, reminderLevel = ReminderLevel.SOFT)),
+            loratadina.copy(treatment = loratadina.treatment?.copy(startDate = start)),
+            ibuprofeno.copy(treatment = ibuprofeno.treatment?.copy(startDate = start)),
+            naproxeno.copy(treatment = naproxeno.treatment?.copy(startDate = start)),
+            paracetamol,
+        )
+        var seed = 20261208L
+        fun chance(percent: Int): Boolean {
+            seed = (seed * 1103515245 + 12345) and 0x7FFFFFFF
+            return seed % 100 < percent
+        }
+        val notes = listOf(
+            DoseNote(text = "Antes de desayunar."),
+            DoseNote(setOf("Me sentí mejor"), mood = 4),
+            DoseNote(setOf("Me dio sueño"), mood = 3),
+            DoseNote(text = "Con el almuerzo."),
+        )
+        val doses = ArrayList<Dose>()
+        var n = 0
+        fun add(id: String, at: LocalDateTime, status: DoseStatus = DoseStatus.TAKEN, note: DoseNote? = null) {
+            if (at <= now) doses += Dose("s${++n}", id, at, status, note = note)
+        }
+        var date = start
+        while (date < now.date) {
+            // Omeprazol: almost always in the morning, a few evenings forgotten.
+            if (chance(96)) add("ome", date.atTime(8, 5 + (seed % 20).toInt()), note = if (chance(12)) notes[0] else null)
+            when {
+                chance(85) -> add("ome", date.atTime(20, (seed % 25).toInt()))
+                chance(40) -> add("ome", date.atTime(20, 30), DoseStatus.SKIPPED)
+            }
+            // Loratadina: allergy season, skipped on calm days.
+            when {
+                chance(80) -> add("lora", date.atTime(15, (seed % 15).toInt()), note = if (chance(10)) notes[2] else null)
+                chance(50) -> add("lora", date.atTime(15, 10), DoseStatus.SKIPPED, DoseNote(text = "Hoy no la necesité."))
+            }
+            // Ibuprofeno now and then for a headache.
+            if (chance(12)) add("ibu", date.atTime(13, 30), note = if (chance(60)) notes[1] else null)
+            date = date.plus(DatePeriod(days = 1))
+        }
+        // Today: the morning dose with a note and an ibuprofen at lunch; the rest is still to come.
+        add("ome", now.date.atTime(8, 10), note = notes[0])
+        add("ibu", now.date.atTime(13, 30), note = notes[1])
+        return JournalState(
+            medicines = meds.associateBy { it.id },
+            doses = doses,
+            settings = app.dosis.core.model.Settings(name = name, onboarded = true),
+        )
     }
 }

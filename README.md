@@ -35,6 +35,23 @@ flowchart LR
   A -->|PdfDocument| F[PDF]
 ```
 
+## Capturas
+
+Con datos de ejemplo (`DemoData.showcase`), no con un diario real.
+
+| Hoy | ¿Qué tomaste? | Avisos | Ficha |
+|---|---|---|---|
+| ![Hoy](docs/screenshots/celular-hoy.png) | ![Búsqueda](docs/screenshots/celular-buscar.png) | ![Avisos](docs/screenshots/celular-avisos.png) | ![Ficha](docs/screenshots/celular-ficha.png) |
+
+| Historial | Botiquín | Reloj |
+|---|---|---|
+| ![Historial](docs/screenshots/celular-historial.png) | ![Botiquín](docs/screenshots/celular-botiquin.png) | ![Reloj](docs/screenshots/reloj-registrar.png) |
+
+**Tableta:** botiquín en dos paneles con la ficha al lado, e historial.
+
+![Tableta, botiquín](docs/screenshots/tableta-botiquin.png)
+![Tableta, historial](docs/screenshots/tableta-historial.png)
+
 ## Estructura
 
 ```
@@ -47,7 +64,7 @@ shared/      Núcleo común (Android, JVM y Wasm)
   export/        Informe para el médico (Android lo dibuja en PDF; la web lo imprime)
   ui/            Paleta risograph compartida
   data/          Carga del archivo de interacciones y nombres en español/marcas (DrugLexicon)
-  demo/          Diario de ejemplo de los mockups
+  demo/          Diarios de ejemplo (mockups y capturas: `DemoData.showcase`, 45 días)
 sync/        Sincronización teléfono ↔ reloj (Wear Data Layer), compartida por las dos apps
 androidApp/  Celular + tableta (Jetpack Compose, diseño adaptable a partir de 600 dp)
 wearApp/     Reloj (Compose for Wear OS, Material 3) + tile + complicación
@@ -127,7 +144,7 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 
 | Parte | Estado |
 |---|---|
-| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 58 pruebas |
+| Núcleo: modelo, motor de interacciones, horarios, recordatorios, búsqueda, diario, fusión, informe | ✅ con 59 pruebas |
 | Recordatorios en Android: suave, fuerte con alarma, repetir a los 30 min, posponer, editor de horarios | ✅ |
 | Diario guardado en el teléfono y el reloj (JSON) y en la web (IndexedDB) | ✅ |
 | Datos reales: DDInter + fichas FDA + TripSit + tablas propias, nombres en español y marcas | ✅ en las 3 apps |
@@ -137,9 +154,11 @@ Requiere el JDK de Android Studio y el SDK 36. Abre la carpeta en Android Studio
 | Exportar PDF (botiquín, cumplimiento, tomas con o sin notas, interacciones) con vista previa y fechas Desde/Hasta | ✅ celular (PDF) y web (imprimir) |
 | Clave secreta con código de recuperación y copia en Block Store; cifrado AES-GCM del diario | ✅ celular (la subida espera el proyecto de Supabase) |
 | Bloqueo opcional: huella o clave del teléfono; clave propia en la web | ✅ apagado por defecto |
-| Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ compila; falta probarla en el S24 + Watch4 |
+| Sincronización teléfono ↔ reloj (Wear Data Layer) | ✅ probada en emulador; falta probarla en el S24 + Watch4 |
 | Wear OS: registrar desde recientes o por voz, avisos cortos, Hoy, tile, complicación con la próxima toma o anillo "2/3", recordatorios propios con Posponer 10 min | ✅ |
-| Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida | ✅ |
+| Web: Historial (sin avisos), registro con avisos, Botiquín, Ajustes, bienvenida, datos de ejemplo | ✅ |
+| Ícono propio (cápsula azul y blanca sobre rosa) en celular, reloj y favicon de la web | ✅ |
+| Las notificaciones de una toma registrada en el otro equipo se borran solas | ✅ celular y reloj |
 
 ## Próximos pasos
 
