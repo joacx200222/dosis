@@ -89,7 +89,6 @@ class AlarmActivity : ComponentActivity() {
                     medicine = med,
                     scheduledAt = at,
                     kind = kind,
-                    warning = ReminderNotifications.warningLine(med),
                     onTaken = { log(med, at, DoseStatus.TAKEN) },
                     onSkip = { log(med, at, DoseStatus.SKIPPED) },
                     onSnooze = {
@@ -147,7 +146,6 @@ private fun AlarmScreen(
     medicine: Medicine,
     scheduledAt: LocalDateTime,
     kind: ReminderKind,
-    warning: String?,
     onTaken: () -> Unit,
     onSkip: () -> Unit,
     onSnooze: () -> Unit,
@@ -169,15 +167,6 @@ private fun AlarmScreen(
             )
             Text(medicine.displayName, style = MaterialTheme.typography.displayLarge)
             Text("Programada a las ${scheduledAt.hhmm()}", style = MaterialTheme.typography.titleMedium, color = Ink.Muted)
-            warning?.let {
-                Text(
-                    "!! $it",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                    modifier = Modifier.padding(top = 24.dp).fillMaxWidth()
-                        .background(Ink.Pink, MaterialTheme.shapes.large).padding(16.dp),
-                )
-            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Button(

@@ -17,7 +17,6 @@ import androidx.core.content.ContextCompat
 import app.dosis.android.AppGraph
 import app.dosis.android.MainActivity
 import app.dosis.android.R
-import app.dosis.core.interactions.Severity
 import app.dosis.core.journal.JournalState
 import app.dosis.core.model.Medicine
 import app.dosis.core.model.ReminderLevel
@@ -85,7 +84,8 @@ object ReminderNotifications {
             ReminderKind.DUE -> "Programada a las ${scheduledAt.hhmm()}."
             ReminderKind.FOLLOW_UP -> "Era a las ${scheduledAt.hhmm()}. Regístrala para no olvidarte."
         }
-        val details = listOfNotNull(text, warningLine(med), stockLine(state, med)).joinToString("\n")
+        // Only the dose and, if low, the stock: interaction warnings live on the ficha, not in reminders.
+        val details = listOfNotNull(text, stockLine(state, med)).joinToString("\n")
 
         val open = PendingIntent.getActivity(
             context, notifId, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
@@ -169,19 +169,6 @@ object ReminderNotifications {
             .putExtra(EXTRA_KIND, kind.name)
         val code = id(medicineId, scheduledAt) * 31 + act.hashCode()
         return PendingIntent.getBroadcast(context, code, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    }
-
-    /** Short line with the worst warnings, so "Tomada" from the notification never hides them. */
-    fun warningLine(med: Medicine): String? {
-        val report = AppGraph.journal.preview(med)
-        if (!report.dataReady) return null
-        val cabinet = report.withCabinet.filter { it.interaction.severity == Severity.MAJOR }.map { it.other.name }
-        val substances = report.alwaysConsider.filter { it.severity == Severity.MAJOR }.map { it.substance.label }
-        val parts = listOfNotNull(
-            cabinet.takeIf { it.isNotEmpty() }?.let { "con ${it.joinToString(", ")} de tu botiquín" },
-            substances.takeIf { it.isNotEmpty() }?.let { "con " + it.take(6).joinToString(", ") + if (it.size > 6) "…" else "" },
-        )
-        return if (parts.isEmpty()) null else "Grave " + parts.joinToString(" y ") + "."
     }
 
     private fun stockLine(state: JournalState, med: Medicine): String? =
