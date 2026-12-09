@@ -49,6 +49,7 @@ object AppGraph {
             journal.state.collect { state ->
                 save(state)
                 ReminderScheduler.reschedule(app, state)
+                ReminderNotifications.clearHandled(app, state)
             }
         }
         // Watch sync: catch up with what the watch published while we were closed, then publish
@@ -65,6 +66,7 @@ object AppGraph {
         val state = journal.state.value
         save(state)
         ReminderScheduler.reschedule(app, state)
+        ReminderNotifications.clearHandled(app, state)
     }
 
     private val file by lazy { AtomicFile(File(app.filesDir, "journal.json")) }

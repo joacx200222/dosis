@@ -10,6 +10,7 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.RingtoneManager
 import android.os.Build
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -21,6 +22,7 @@ import app.dosis.core.journal.JournalState
 import app.dosis.core.model.Medicine
 import app.dosis.core.model.ReminderLevel
 import app.dosis.core.schedule.ReminderKind
+import app.dosis.core.schedule.ReminderPlanner
 import app.dosis.core.time.hhmm
 import kotlinx.datetime.LocalDateTime
 
@@ -116,6 +118,11 @@ object ReminderNotifications {
                     .setContentText("Tienes una toma pendiente.")
                     .build(),
             )
+            // Lets clearHandled() find this reminder again once the dose is logged anywhere.
+            .addExtras(Bundle().apply {
+                putString(EXTRA_MEDICINE, medicineId)
+                putString(EXTRA_SCHEDULED, scheduledAt.toString())
+            })
             .addAction(0, "Tomada", action(context, ReminderReceiver.ACTION_TAKEN, medicineId, scheduledAt, kind))
             .addAction(0, "Posponer 10 min", action(context, ReminderReceiver.ACTION_SNOOZE, medicineId, scheduledAt, kind))
             .addAction(0, "Omitir", action(context, ReminderReceiver.ACTION_SKIP, medicineId, scheduledAt, kind))
@@ -124,6 +131,20 @@ object ReminderNotifications {
             builder.setFullScreenIntent(alarmScreen(context, medicineId, scheduledAt, kind), true)
         }
         NotificationManagerCompat.from(context).notify(notifId, builder.build())
+    }
+
+    /**
+     * Removes the reminders whose dose is already logged, here or on the watch (it arrives by
+     * sync). Called on every journal change.
+     */
+    fun clearHandled(context: Context, state: JournalState) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching { nm.activeNotifications }.getOrNull()?.forEach { sbn ->
+            val extras = sbn.notification.extras
+            val med = extras.getString(EXTRA_MEDICINE) ?: return@forEach
+            val at = extras.getString(EXTRA_SCHEDULED)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return@forEach
+            if (ReminderPlanner.isHandled(state, med, at)) nm.cancel(sbn.id)
+        }
     }
 
     fun cancel(context: Context, medicineId: String, scheduledAt: LocalDateTime) =

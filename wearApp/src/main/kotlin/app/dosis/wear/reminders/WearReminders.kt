@@ -9,6 +9,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -90,6 +91,10 @@ object WearReminders {
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addExtras(Bundle().apply {
+                putString(EXTRA_MEDICINE, medicineId)
+                putString(EXTRA_SCHEDULED, at.toString())
+            })
             .addAction(0, "Tomada", action(context, WearReminderReceiver.ACTION_TAKEN, medicineId, at))
             .addAction(0, "Posponer 10 min", action(context, WearReminderReceiver.ACTION_SNOOZE, medicineId, at))
             .addAction(0, "Omitir", action(context, WearReminderReceiver.ACTION_SKIP, medicineId, at))
@@ -104,6 +109,17 @@ object WearReminders {
                 .putExtra(EXTRA_MEDICINE, medicineId).putExtra(EXTRA_SCHEDULED, at.toString()),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    /** Removes reminders whose dose is already logged, here or on the phone (it arrives by sync). */
+    fun clearHandled(context: Context, state: JournalState) {
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return
+        runCatching { nm.activeNotifications }.getOrNull()?.forEach { sbn ->
+            val extras = sbn.notification.extras
+            val med = extras.getString(EXTRA_MEDICINE) ?: return@forEach
+            val at = extras.getString(EXTRA_SCHEDULED)?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() } ?: return@forEach
+            if (ReminderPlanner.isHandled(state, med, at)) nm.cancel(sbn.id)
+        }
+    }
 
     /** Every reminder due since the last check, the follow-up winning over the first one. */
     fun showDue(context: Context) {

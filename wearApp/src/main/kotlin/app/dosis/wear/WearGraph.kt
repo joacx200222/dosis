@@ -61,6 +61,7 @@ object WearGraph {
                 save(state)
                 refreshSurfaces()
                 WearReminders.reschedule(app, state)
+                WearReminders.clearHandled(app, state)
             }
         }
         scope.launch {
@@ -83,8 +84,11 @@ object WearGraph {
 
     /** Synchronous save, for the sync listener that may be stopped right after returning. */
     fun flush() {
-        save(journal.state.value)
+        val state = journal.state.value
+        save(state)
         refreshSurfaces()
+        WearReminders.reschedule(app, state)
+        WearReminders.clearHandled(app, state)
     }
 
     /** Asks the system to redraw the tile and the complication with the new next dose. */
